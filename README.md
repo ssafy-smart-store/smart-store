@@ -59,6 +59,10 @@ ros2 launch store_robots store_robots.launch.py token:=dev-token so101_driver:=w
 ## 테스트
 
 ```bash
-cd ros2_ws/src/store_robots && python3 -m pytest test -q     # ROS 없이 동작 (opencv, pyyaml 필요)
-cd backend && npm test
+# 로봇 코드: ROS 없이 동작. lerobot 환경에서 실행 (시스템 python3은 OpenCV가 낮아 cv2.aruco 없음 -> 7개 실패)
+conda activate lerobot
+(cd ros2_ws/src/store_robots && python -m pytest -p no:anyio test -q)
+
+# Back
+(cd backend && npm test)
 ```
