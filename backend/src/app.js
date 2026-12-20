@@ -25,9 +25,9 @@ export function createApp(config=getConfig()) {
     const admin=url.pathname==='/ws/admin';
     const orderId=Number(url.searchParams.get('order_id'));
     if((origin&&!config.corsOrigins.includes(origin))||(!admin&&(url.pathname!=='/ws'||!Number.isSafeInteger(orderId)||orderId<1))) {
-      socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');socket.destroy();return;
+      socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');return;
     }
-    if(!admin)try{getOrder(db,orderId);}catch{socket.write('HTTP/1.1 404 Not Found\r\n\r\n');socket.destroy();return;}
+    if(!admin)try{getOrder(db,orderId);}catch{socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');return;}
     wss.handleUpgrade(req,socket,head,ws=>{
       connections.set(ws,{admin,orderId});
       ws.on('error',()=>ws.terminate());
@@ -70,6 +70,10 @@ export function createApp(config=getConfig()) {
   });
   app.get('/api/admin/orders/:id',(req,res)=>res.json(getOrder(db,idOf(req),true)));
   app.get('/api/admin/robots',(req,res)=>res.json({robots:orchestrator.robotStates()}));
+  app.post('/api/admin/robots/:robot/mock-fault',(req,res)=>res.json(orchestrator.mockRobotFault(req.params.robot)));
+  app.post('/api/admin/robots/:robot/recover',(req,res)=>res.status(202).json(orchestrator.recoverRobot(req.params.robot)));
+  app.post('/api/admin/robots/:robot/stop',async(req,res)=>res.json(await orchestrator.stopRobot(req.params.robot,req.body)));
+  app.post('/api/admin/robots/:robot/retry',(req,res)=>res.json(orchestrator.retryRobot(req.params.robot,req.body)));
   app.post('/api/admin/orders/:id/retry',(req,res)=>res.json(orchestrator.retry(idOf(req))));
   app.post('/api/admin/orders/:id/stop',async(req,res)=>res.json(await orchestrator.stop(idOf(req))));
   app.post('/api/internal/robot-events',(req,res)=>{

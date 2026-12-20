@@ -9,7 +9,7 @@ Node.js 24 이상 및 npm이 필요하다. 이 프로젝트는 Node.js 내장 `n
 처음 실행할 때 SQLite 파일과 임시 상품 3개가 자동 생성된다.
 
 ```bash
-cd smart-store-backend
+cd backend
 npm ci
 cp .env.example .env
 npm start
@@ -47,7 +47,7 @@ curl http://127.0.0.1:3000/api/admin/robots
 ## 폴더 구조
 
 ```
-smart-store-backend/
+backend/
 ├─ src/
 │  ├─ server.js        # 실행 진입점
 │  ├─ app.js           # Express REST API 및 WebSocket
@@ -78,7 +78,7 @@ smart-store-backend/
 
 ## REAL 연동 유의사항
 
-Back에는 REAL HTTP Gateway 요청 및 결과 수신 로직이 들어 있지만 Python ROS2 Gateway 자체, 각 장비의 Action/Service 정의 및 실제 로봇 통합은 다음 단계다.
+Back에는 REAL HTTP Gateway 요청 및 결과 수신 로직이 들어 있지만 Python ROS2 Gateway와 장비 드라이버는 인접한 `ros2_ws/`에서 관리한다. 실제 장비 통합은 해당 팀의 별도 검증이 필요하다.
 테스트는 가상 HTTP Gateway로 계약을 검증했으며 실제 장비가 연결된 검증은 아니다.
 임시 Nav2 좌표, SO-101 위치 및 Dobot 위치는 실제 맵/장비 환경에서 안전하게 교정한 뒤 사용한다.
 REAL 모드에서 자동 재시도는 금지되어 있다. 실물 상태를 확인하고 복구 절차를 별도로 구현해야 한다.
@@ -86,3 +86,7 @@ API stop은 소프트웨어 정지 요청이며 실제 안전 정지/비상정�
 실제 장비를 운용하기 전에는 제어자 감독하에 장비 안전장치와 물리 비상정지를 마련하고 정지 확인 및 통신 장애 처리를 검증한다.
 
 상세 인터페이스와 예제는 docs/API_SPEC.md 참고.
+
+## 최종 배포용 소스 설정
+
+ENABLE_MOCK_FAULTS 기본값 false. 정상 실행에서는 /api/dev/mock/fault 및 /api/admin/robots/:robot/mock-fault가 차단됩니다. 단위 테스트 및 브라우저 통합 테스트만 명시적으로 켭니다. ROBOT_MODE=REAL에서는 해당 설정을 true로 하더라도 가상 장애 주입이 허용되지 않습니다. MOCK 가상 공정 자체는 하드웨어 없이 개발할 수 있도록 유지합니다.

@@ -14,8 +14,8 @@ export default defineConfig({
     screenshot:'only-on-failure'
   },
   webServer:[
-    {command:'node src/server.js',cwd:resolve('../smart-store-backend'),env:{PORT:'3010',HOST:'127.0.0.1',DB_PATH:':memory:',ROBOT_MODE:'MOCK',MOCK_DELAY_MS:'450'},url:'http://127.0.0.1:3010/api/health',reuseExistingServer:false,timeout:30000},
-    {command:'npm run dev',env:{VITE_BACKEND_TARGET:'http://127.0.0.1:3010'},url:'http://127.0.0.1:5173',reuseExistingServer:false,timeout:30000}
+    {command:'node src/server.js',cwd:resolve('../backend'),env:{PORT:'3010',HOST:'127.0.0.1',DB_PATH:':memory:',ROBOT_MODE:'MOCK',ENABLE_MOCK_FAULTS:'true',MOCK_DELAY_MS:'450',MOCK_RECOVERY_DELAY_MS:'750'},url:'http://127.0.0.1:3010/api/health',reuseExistingServer:false,timeout:30000},
+    {command:'npm run dev',env:{VITE_BACKEND_TARGET:'http://127.0.0.1:3010'},url:'http://127.0.0.1:5173',reuseExistingServer:false,timeout:30000},
   ],
   reporter:'list'
 });

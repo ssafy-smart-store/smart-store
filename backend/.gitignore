@@ -1,4 +1,31 @@
+# Dependencies and build caches
 node_modules/
+dist/
+.npm/
+.vite/
+.vite-temp/
+
+# Local environment files; keep the documented template
 .env
-data/*.sqlite*
+.env.*
+!.env.example
+
+# Logs and test output
 *.log
+coverage/
+.nyc_output/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# Local SQLite database, sidecar files and backups
+/data/*.sqlite*
+
+# OS metadata and editor temporary files
+.DS_Store
+._*
+Thumbs.db
+*.swp
+*.swo
+*~
