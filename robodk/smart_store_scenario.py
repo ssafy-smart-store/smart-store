@@ -29,7 +29,11 @@
   - 나머지(매장, 선반, 옷, TurtleBot3, 컨베이어, 웹캠, 바구니)는 스크립트가 만든다
     (이름이 SIM_ 으로 시작). 다시 실행하면 SIM_ 항목을 지우고 새로 만든다.
 
-실행 (RoboDK를 켜 둔 상태에서 터미널)
+실행
+  - 최종프로젝트.rdk 를 연 뒤 같은 폴더의 옷매장_시뮬레이션_실행.py 를 RoboDK 창에 끌어다 놓고(또는 File > Open)
+    트리에 생긴 "옷매장_시뮬레이션_실행" 을 더블클릭. 이 파일(smart_store_scenario.py)을 읽어 실행하므로
+    여기를 고치면 바로 반영된다. (RoboDK 라이선스가 있으면 스테이션을 저장해 두면 다음부터는 더블클릭만)
+  - 또는 RoboDK를 켜 둔 상태에서 터미널:
     cd ~/smart-store/robodk && PYTHONPATH=~/RoboDK/Python python3 smart_store_scenario.py
 """
 from robodk.robolink import *
@@ -608,6 +612,7 @@ def build():
     st.flush("SIM_매장")
 
     hide_all_axes([a["robot"] for a in arms] + [db], [f_so, f_db])
+    RDK.Command("ShowCoords", 0)        # 좌표축 화살표 전체 끄기 (항목별로 끄는 건 이 버전에서 안 먹힘)
     RDK.Render(True)
     return dict(arms=arms, home_so=home_so, sol_so=sol_so, db=db, t_db=t_db, home_db=home_db,
                 sol_db=sol_db, stacks=stacks, n_stack=n_stack, turtle=turtle, lane=lane, wait=wait,
