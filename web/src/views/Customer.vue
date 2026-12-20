@@ -1,10 +1,10 @@
 <script setup>
 import {computed,onMounted,onBeforeUnmount,ref,watch,nextTick} from 'vue';
-import {ShoppingBag,ShoppingCart,Package,ArrowRight,Plus,Minus,Trash2,Search,Truck,CheckCircle2,AlertCircle,RefreshCw,Box,MapPin,ScanLine,PackageCheck,ChevronRight,Clock3,Menu} from 'lucide-vue-next';
+import {ShoppingBag,ShoppingCart,Package,ArrowRight,Plus,Minus,Trash2,Search,Truck,CheckCircle2,AlertCircle,RefreshCw,PackageCheck,ClipboardCheck} from 'lucide-vue-next';
 import {api} from '../api.js';
 import {useLive} from '../useLive.js';
-import {money,orderNumber,dateTime,steps,progress,readLocal,writeLocal} from '../format.js';
-import Status from '../components/Status.vue';
+import {money,orderNumber,dateTime,readLocal,writeLocal} from '../format.js';
+import {arrivalState,arrivalLabels} from '../orderArrival.js';
 import ProductVisual from '../components/ProductVisual.vue';
 
 const guestKey='smart-store-guest';
@@ -20,7 +20,7 @@ const activeOrderId=ref(null),order=ref(null),lookup=ref('');
 const loading=ref(true),submitting=ref(false),catalogError=ref(''),orderError=ref(''),cartError=ref(''),notice=ref(''),trackingLoading=ref(false),search=ref('');
 const uncertain=ref(readLocal('smart-store-order-uncertain',false)===true);
 const orderSequence=ref(0);
-const trackPath=computed(()=>activeOrderId.value?'/ws?order_id='+activeOrderId.value:null);
+const trackPath=computed(()=>activeOrderId.value&&order.value?.id===activeOrderId.value?'/ws?order_id='+activeOrderId.value:null);
 const {connected}=useLive(trackPath,msg=>{
   if(msg.type==='ORDER_UPDATED'&&msg.data?.id===activeOrderId.value)applyOrder(msg.data,true);
 },()=>refreshOrder());
@@ -29,25 +29,20 @@ const cartCount=computed(()=>Object.values(cart.value).reduce((a,b)=>a+b,0));
 const total=computed(()=>cartRows.value.reduce((s,p)=>s+p.price*p.quantity,0));
 const invalidCart=computed(()=>cartCount.value>20||cartRows.value.length!==Object.keys(cart.value).length||cartRows.value.some(p=>p.quantity>p.stock));
 const filtered=computed(()=>products.value.filter(p=>(p.name+' '+p.description).toLowerCase().includes(search.value.toLowerCase().trim())));
-const orderProgress=computed(()=>progress(order.value));
-const orderTerminal=computed(()=>['COMPLETED','ERROR','STOPPED'].includes(order.value?.status));
-const processSteps=[
-  {code:'navigate_shelf',label:'진열대 이동',icon:MapPin},
-  {code:'pick',label:'상품 집기',icon:Package},
-  {code:'navigate_conveyor',label:'상품 운반',icon:Truck},
-  {code:'unload',label:'상품 하역',icon:Box},
-  {code:'inspect',label:'상품 검수',icon:ScanLine},
-  {code:'sort',label:'상품 분류',icon:PackageCheck},
-  {code:'navigate_standby',label:'대기 복귀',icon:CheckCircle2}
+const arrival=computed(()=>arrivalState(order.value));
+const arrivalSteps=[
+  {code:'RECEIVED',label:'주문 접수',icon:ClipboardCheck},
+  {code:'IN_TRANSIT',label:'상품 이송 중',icon:Truck},
+  {code:'ARRIVED',label:'상품 도착',icon:PackageCheck}
 ];
-const currentIndex=computed(()=>processSteps.findIndex(x=>x.code===order.value?.current_step));
+const totalOrdered=computed(()=>order.value?.progress?.total_units||order.value?.items?.reduce((n,item)=>n+item.quantity,0)||0);
 function stepState(index){
-  if(order.value?.status==='COMPLETED')return 'done';
-  // 다수 상품 주문은 현재 상품의 해당 공정 단계만 표시한다.
-  if(index===currentIndex.value)return ['ERROR','STOPPED'].includes(order.value?.status)?'issue':'active';
-  if(currentIndex.value>=0&&index<currentIndex.value)return 'done';
-  return '';
+  if(arrival.value==='ARRIVED')return 'done';
+  if(arrival.value==='DELAYED')return index===0?'done':index===1?'issue':'';
+  if(arrival.value==='IN_TRANSIT')return index===0?'done':index===1?'active':'';
+  return index===0?'active':'';
 }
+function cachedArrival(r){return r.arrival_status||arrivalState(r);}
 watch(cart,v=>writeLocal('smart-store-cart',v),{deep:true});
 watch(recent,v=>writeLocal('smart-store-recent-orders',v),{deep:true});
 watch(uncertain,v=>writeLocal('smart-store-order-uncertain',v));
@@ -82,7 +77,7 @@ function applyOrder(data,remember=false){
   if(order.value?.id===data.id&&order.value.updated_at&&data.updated_at&&data.updated_at<order.value.updated_at)return;
   order.value=data;orderError.value='';trackingLoading.value=false;
   if(remember||recent.value.some(x=>x.id===data.id)){
-    const entry={id:data.id,status:data.status,total_price:data.total_price,created_at:data.created_at};
+    const entry={id:data.id,status:data.status,arrival_status:arrivalState(data),total_price:data.total_price,created_at:data.created_at};
     const found=recent.value.some(x=>x.id===data.id);
     recent.value=found?recent.value.map(x=>x.id===data.id?{...x,...entry}:x):[entry,...recent.value].slice(0,20);
   }
@@ -90,7 +85,14 @@ function applyOrder(data,remember=false){
 async function refreshOrder(){
   const id=activeOrderId.value,seq=orderSequence.value;if(!id)return;
   try{const data=await api.order(id);if(seq===orderSequence.value)applyOrder(data,true);}
-  catch(e){if(seq===orderSequence.value){orderError.value=e.message;trackingLoading.value=false;}}
+  catch(e){if(seq===orderSequence.value){
+    if(e.status===404){
+      orderSequence.value++;order.value=null;activeOrderId.value=null;
+      recent.value=recent.value.filter(r=>r.id!==id);
+      orderError.value='현재 서버에 해당 주문이 없습니다. 주문 번호를 확인해 주세요.';
+    }else{orderError.value=e.message;}
+    trackingLoading.value=false;
+  }}
 }
 function selectOrder(id){
   if(!Number.isSafeInteger(Number(id))||Number(id)<1){orderError.value='올바른 주문 번호를 입력해 주세요.';return;}
@@ -104,7 +106,7 @@ async function checkout(){
   try{
     const result=await api.createOrder({customer_id:guestId,items});
     cart.value={};
-    recent.value=[{id:result.order_id,status:result.status,total_price:result.total_price},...recent.value.filter(x=>x.id!==result.order_id)].slice(0,20);
+    recent.value=[{id:result.order_id,status:result.status,arrival_status:arrivalState(result),total_price:result.total_price},...recent.value.filter(x=>x.id!==result.order_id)].slice(0,20);
     notice.value='주문이 접수되었습니다.';
     tab.value='orders';history.replaceState(null,'','#orders');selectOrder(result.order_id);fetchProducts();
   }catch(e){
@@ -130,7 +132,7 @@ onBeforeUnmount(()=>clearInterval(poll));
           <button :class="{selected:tab==='shop'}" @click="setTab('shop')">상품</button>
           <button :class="{selected:tab==='orders'}" @click="setTab('orders')">주문 조회</button>
         </nav>
-        <div class="header-actions"><a href="/admin" class="text-link admin-link">관리자 화면 <ChevronRight :size="14"/></a><button class="header-cart" @click="showCart" aria-label="장바구니 보기"><ShoppingCart :size="21"/><span>{{cartCount}}</span></button></div>
+        <div class="header-actions"><button class="header-cart" @click="showCart" aria-label="장바구니 보기"><ShoppingCart :size="21"/><span>{{cartCount}}</span></button></div>
       </div>
     </header>
     <main class="store-main">
@@ -179,22 +181,30 @@ onBeforeUnmount(()=>clearInterval(poll));
         </div>
       </template>
       <template v-else>
-        <section class="store-heading"><div><h1>주문 조회</h1><p>상품이 준비되는 과정을 실시간으로 확인하세요.</p></div><button class="btn btn-outline" @click="setTab('shop')">상품 더 보기 <ArrowRight :size="16"/></button></section>
+        <section class="store-heading"><div><h1>주문 조회</h1><p>주문한 모든 상품의 도착 여부를 확인하세요.</p></div><button class="btn btn-outline" @click="setTab('shop')">상품 더 보기 <ArrowRight :size="16"/></button></section>
         <div v-if="notice" class="success-banner"><CheckCircle2 :size="20"/>{{notice}}</div>
         <div class="tracking-grid">
           <aside class="panel tracking-sidebar"><h2>주문 찾기</h2><form class="lookup" @submit.prevent="selectOrder(Number(lookup))"><input v-model="lookup" inputmode="numeric" placeholder="주문 번호 (숫자)" aria-label="주문 번호"/><button class="btn btn-primary" type="submit">조회</button></form><h3>최근 조회 주문</h3>
             <p v-if="!recent.length" class="muted small-text">이 브라우저에서 조회한 주문이 없습니다.</p>
-            <button v-for="r in recent" :key="r.id" class="recent-order" :class="{active:r.id===activeOrderId}" @click="selectOrder(r.id)"><span><strong>{{orderNumber(r.id)}}</strong><small>{{dateTime(r.created_at)}}</small></span><Status :value="r.status"/></button>
+            <button v-for="r in recent" :key="r.id" class="recent-order" :class="{active:r.id===activeOrderId}" @click="selectOrder(r.id)"><span><strong>{{orderNumber(r.id)}}</strong><small>{{dateTime(r.created_at)}}</small></span><span class="arrival-badge" :class="cachedArrival(r).toLowerCase()">{{arrivalLabels[cachedArrival(r)]}}</span></button>
           </aside>
           <section class="panel tracking-main">
-            <div v-if="orderError" class="error-panel"><AlertCircle :size="20"/><span>{{orderError}}</span><button class="btn btn-outline" @click="refreshOrder">다시 조회</button></div>
+            <div v-if="orderError" class="error-panel"><AlertCircle :size="20"/><span>{{orderError}}</span><button class="btn btn-outline" @click="selectOrder(lookup)">다시 조회</button></div>
             <div v-if="trackingLoading&&!order" class="empty-state">주문 상태를 불러오는 중입니다.</div>
             <div v-else-if="!order" class="empty-state"><Package :size="40"/><p>주문 번호를 입력하거나 최근 주문을 선택하세요.</p></div>
             <template v-else>
-              <div class="tracking-header"><div><span class="overline">주문 번호</span><h2>{{orderNumber(order.id)}}</h2><p class="muted small-text">{{dateTime(order.created_at)}} 주문</p></div><div class="tracking-status"><Status :value="order.status"/><span class="live-indicator" :class="{online:connected}"><span></span>{{connected?'실시간 연결':'주기적 조회'}}</span></div></div>
-              <div v-if="order.error" class="inline-error"><AlertCircle :size="17"/>{{order.error}}</div>
-              <div class="progress-block"><div class="progress-label"><div><h3>{{order.status==='COMPLETED'?'출고 완료':steps[order.current_step]||'주문 접수 대기'}}</h3><span class="muted small-text">정상 출고 {{order.progress.completed_units}} / {{order.progress.total_units}}개</span></div><strong>{{orderProgress}}%</strong></div><div class="progress-rail"><div :style="{width:orderProgress+'%'}"></div></div><p class="muted small-text">전체 공정 {{order.progress.completed_tasks}} / {{order.progress.total_tasks}}단계</p></div>
-              <div class="process-strip"><div v-for="(s,i) in processSteps" :key="s.code" class="process-step" :class="stepState(i)"><div class="step-circle"><component :is="s.icon" :size="20"/></div><span>{{s.label}}</span></div></div>
+              <div class="tracking-header"><div><span class="overline">주문 번호</span><h2>{{orderNumber(order.id)}}</h2><p class="muted small-text">{{dateTime(order.created_at)}} 주문</p></div><div class="tracking-status"><span class="arrival-badge" :class="arrival.toLowerCase()">{{arrivalLabels[arrival]}}</span><span class="live-indicator" :class="{online:connected}"><span></span>{{connected?'실시간 연결':'주기적 조회'}}</span></div></div>
+              <section class="arrival-card" :class="arrival.toLowerCase()" aria-live="polite">
+                <div class="arrival-icon"><component :is="arrival==='ARRIVED'?PackageCheck:arrival==='DELAYED'?AlertCircle:arrival==='IN_TRANSIT'?Truck:ClipboardCheck" :size="30" :stroke-width="1.8"/></div>
+                <div class="arrival-copy">
+                  <h3>{{arrivalLabels[arrival]}}</h3>
+                  <p v-if="arrival==='ARRIVED'">주문하신 {{totalOrdered}}개 상품이 모두 도착했습니다.</p>
+                  <p v-else-if="arrival==='DELAYED'">상품 준비가 지연되고 있습니다. 관리자에게 문의해 주세요.</p>
+                  <p v-else-if="arrival==='IN_TRANSIT'">주문하신 {{totalOrdered}}개 상품을 준비하고 있습니다. 모든 상품이 도착하면 안내해 드립니다.</p>
+                  <p v-else>주문하신 {{totalOrdered}}개 상품의 준비를 시작할 예정입니다.</p>
+                </div>
+              </section>
+              <div class="process-strip order-arrival-steps" aria-label="주문 전체 상태"><div v-for="(s,i) in arrivalSteps" :key="s.code" class="process-step" :class="stepState(i)"><div class="step-circle"><component :is="s.icon" :size="23"/></div><span>{{s.label}}</span></div></div>
               <h3 class="tracking-items-heading">주문 상품</h3>
               <div v-for="p in order.items" :key="p.id" class="tracking-product"><ProductVisual :id="p.product_id" small/><div><strong>{{p.product_name}}</strong><p class="muted small-text">{{p.quantity}}개 × {{money(p.unit_price)}}</p></div><strong>{{money(p.quantity*p.unit_price)}}</strong></div>
               <div class="tracking-total"><span>총 주문 금액</span><strong>{{money(order.total_price)}}</strong></div>

@@ -29,6 +29,9 @@ export const api={
   orders:()=>request('/admin/orders'),
   orderDetail:id=>request('/admin/orders/'+id),
   robots:()=>request('/admin/robots'),
+  recoverRobot:robot=>request('/admin/robots/'+robot+'/recover',{method:'POST',body:{}}),
+  stopRobot:(robot,body)=>request('/admin/robots/'+robot+'/stop',{method:'POST',body}),
+  retryRobot:(robot,body)=>request('/admin/robots/'+robot+'/retry',{method:'POST',body}),
   retry:id=>request('/admin/orders/'+id+'/retry',{method:'POST',body:{}}),
   stop:id=>request('/admin/orders/'+id+'/stop',{method:'POST',body:{}})
 };

@@ -19,7 +19,30 @@ Dobot 하역 → 컨베이어 ArUco 검수·분류 → TurtleBot3 복귀
 
 TurtleBot3·컨베이어는 위 폴더에 패키지를 만들면 된다 (할 일은 각 폴더 README). 그 전까지는 Gateway가 일정 시간 뒤 완료로 대신 보고한다.
 
-## 실행 (하드웨어 없음)
+## 웹·Back 실행 (MOCK, ROS 없이)
+
+Node.js 24를 사용한다. 저장소 루트에서 `nvm use` 후 두 터미널에서 실행한다.
+기존 `.env`가 있으면 보존하고, MOCK 실행 시 `backend/.env`의 `ROBOT_MODE=MOCK`을 확인한다.
+
+```bash
+# 터미널 1
+cd backend
+npm ci
+# 최초 실행 시에만: cp .env.example .env
+npm start
+
+# 터미널 2
+cd web
+npm ci
+# 최초 실행 시에만: cp .env.example .env
+npm run dev
+```
+
+고객: http://127.0.0.1:5173/ · 관리자: http://127.0.0.1:5173/admin
+두 화면은 하나의 Vite 서버를 사용한다. 자세한 메뉴와 테스트 방법은 `web/README.md`를 참고한다.
+기본 실행에서는 개발용 장애 주입을 차단하며 기존 SQLite DB와 상품 초기 데이터는 유지한다.
+
+## 실행 (ROS Gateway 연동)
 
 ```bash
 # 터미널 1: Back (ROBOT_MODE=REAL 이어야 Gateway로 명령을 보냄)
@@ -59,4 +82,5 @@ ros2 launch store_robots store_robots.launch.py token:=dev-token so101_driver:=w
 ```bash
 cd ros2_ws/src/store_robots && python3 -m pytest test -q     # ROS 없이 동작 (opencv, pyyaml 필요)
 cd backend && npm test
+cd ../web && npm run test:unit && npm run build && npm test
 ```

@@ -56,6 +56,19 @@ export function openDb(path) {
       updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
       UNIQUE(order_id, seq)
     );
+    CREATE TABLE IF NOT EXISTS robot_faults (
+      robot TEXT PRIMARY KEY,
+      status TEXT NOT NULL,
+      mode TEXT NOT NULL,
+      code TEXT NOT NULL,
+      error TEXT NOT NULL,
+      order_id INTEGER REFERENCES orders(id),
+      task_id INTEGER REFERENCES robot_tasks(id),
+      command TEXT,
+      updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+      recovered_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS robot_holds (robot TEXT PRIMARY KEY);
     CREATE INDEX IF NOT EXISTS tasks_order_seq ON robot_tasks(order_id,seq);
     CREATE INDEX IF NOT EXISTS orders_status ON orders(status,id);
   `);
