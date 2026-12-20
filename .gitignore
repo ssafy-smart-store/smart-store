@@ -1,0 +1,29 @@
+# Node (web, backend)
+node_modules/
+dist/
+.env
+backend/data/*.sqlite*
+web/test-results/
+web/playwright-report/
+
+# ROS2 빌드 결과 (각자 colcon build)
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# ACT 학습 결과·로그 (용량 큼 -> Hugging Face Hub 비공개 저장소로 공유)
+act/outputs/
+outputs/
+wandb/
+*.safetensors
+
+# RoboDK 백업 파일
+*.rdk.bak
+
+# 에디터
+.idea/

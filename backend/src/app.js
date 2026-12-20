@@ -1,0 +1,95 @@
+import express from 'express';
+import {createServer} from 'node:http';
+import {WebSocketServer,WebSocket} from 'ws';
+import {openDb,listProducts,productById,createOrder,getOrder,httpError} from './db.js';
+import {Orchestrator} from './orchestrator.js';
+import {getConfig} from './config.js';
+
+export function createApp(config=getConfig()) {
+  const db=openDb(config.dbPath);
+  const app=express();
+  const server=createServer(app);
+  const wss=new WebSocketServer({noServer:true,maxPayload:1024});
+  const connections=new Map();
+  const orchestrator=new Orchestrator(db,config,event=>{
+    for(const [ws,scope] of connections) {
+      if(ws.readyState!==WebSocket.OPEN)continue;
+      if(scope.admin)ws.send(JSON.stringify(event));
+      else if(event.type==='ORDER_UPDATED'&&event.data.id===scope.orderId)
+        ws.send(JSON.stringify({type:event.type,data:getOrder(db,scope.orderId)}));
+    }
+  });
+  server.on('upgrade',(req,socket,head)=>{
+    const url=new URL(req.url,'http://127.0.0.1');
+    const origin=req.headers.origin;
+    const admin=url.pathname==='/ws/admin';
+    const orderId=Number(url.searchParams.get('order_id'));
+    if((origin&&!config.corsOrigins.includes(origin))||(!admin&&(url.pathname!=='/ws'||!Number.isSafeInteger(orderId)||orderId<1))) {
+      socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');socket.destroy();return;
+    }
+    if(!admin)try{getOrder(db,orderId);}catch{socket.write('HTTP/1.1 404 Not Found\r\n\r\n');socket.destroy();return;}
+    wss.handleUpgrade(req,socket,head,ws=>{
+      connections.set(ws,{admin,orderId});
+      ws.on('error',()=>ws.terminate());
+      ws.on('close',()=>connections.delete(ws));
+      if(admin)ws.send(JSON.stringify({type:'ROBOTS_UPDATED',data:orchestrator.robotStates()}));
+      else ws.send(JSON.stringify({type:'ORDER_UPDATED',data:getOrder(db,orderId)}));
+    });
+  });
+  app.disable('x-powered-by');
+  app.use((req,res,next)=>{
+    const origin=req.headers.origin;
+    if(origin&&config.corsOrigins.includes(origin)){
+      res.set('Access-Control-Allow-Origin',origin);
+      res.set('Vary','Origin');
+      res.set('Access-Control-Allow-Headers','Content-Type, Authorization');
+      res.set('Access-Control-Allow-Methods','GET, POST, OPTIONS');
+    } else if(origin){return res.status(403).json({error:'허용하지 않은 Origin'});}
+    if(req.method==='OPTIONS')return res.sendStatus(204);
+    next();
+  });
+  app.use(express.json({limit:'64kb'}));
+  const idOf=req=>{
+    const id=Number(req.params.id);
+    if(!Number.isSafeInteger(id)||id<1)throw httpError(400,'ID는 양의 정수여야 합니다.');
+    return id;
+  };
+  app.get('/api/health',(req,res)=>res.json({status:'ok',robot_mode:config.mode,database:'sqlite'}));
+  app.get('/api/products',(req,res)=>res.json({products:listProducts(db)}));
+  app.get('/api/products/:id',(req,res)=>res.json(productById(db,idOf(req))));
+  app.post('/api/orders',(req,res)=>{
+    const order=createOrder(db,req.body);
+    orchestrator.publish(order.id);
+    res.status(201).json({order_id:order.id,status:order.status,total_price:order.total_price,message:'주문이 접수되었습니다.'});
+    orchestrator.kick();
+  });
+  app.get('/api/orders/:id',(req,res)=>res.json(getOrder(db,idOf(req))));
+  app.get('/api/admin/orders',(req,res)=>{
+    const rows=db.prepare('SELECT id FROM orders ORDER BY id DESC').all();
+    res.json({orders:rows.map(r=>getOrder(db,r.id))});
+  });
+  app.get('/api/admin/orders/:id',(req,res)=>res.json(getOrder(db,idOf(req),true)));
+  app.get('/api/admin/robots',(req,res)=>res.json({robots:orchestrator.robotStates()}));
+  app.post('/api/admin/orders/:id/retry',(req,res)=>res.json(orchestrator.retry(idOf(req))));
+  app.post('/api/admin/orders/:id/stop',async(req,res)=>res.json(await orchestrator.stop(idOf(req))));
+  app.post('/api/internal/robot-events',(req,res)=>{
+    if(config.mode!=='REAL')throw httpError(404,'REAL 전용 API');
+    if(!orchestrator.verifyToken(req.headers.authorization))throw httpError(401,'인증 실패');
+    res.json(orchestrator.handleEvent(req.body));
+  });
+  app.post('/api/dev/mock/fault',(req,res)=>res.json(orchestrator.injectFault(req.body)));
+  app.use((req,res)=>res.status(404).json({error:'API를 찾을 수 없습니다.'}));
+  app.use((err,req,res,next)=>{
+    const status=err.status||500;
+    if(status>=500)console.error(err);
+    res.status(status).json({error:status>=500?'서버 오류':err.message||'잘못된 요청'});
+  });
+  const close=async()=>{
+    orchestrator.close();
+    for(const ws of connections.keys())ws.terminate();
+    wss.close();
+    await new Promise(resolve=>server.close(resolve));
+    db.close();
+  };
+  return {app,server,db,orchestrator,close};
+}

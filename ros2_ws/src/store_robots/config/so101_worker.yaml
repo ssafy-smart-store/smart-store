@@ -1,0 +1,38 @@
+# so101_worker 설정 (conda env "lerobot"에서 실행)
+pick_mode: act            # act | teach  (ACT가 안 되면 teach로 바꿔서 시연)
+poses_file: so101_poses.yaml
+
+robot:
+  port: /dev/ttyACM1      # lerobot-find-port 로 확인 (실습 때 팔로워는 ttyACM1이었음)
+  id: my_follower_arm     # 캘리브레이션 파일 이름과 같아야 함
+
+aruco:
+  enabled: true
+  camera: 2               # 기둥(front) 카메라 /dev/videoN. lerobot-find-cameras 로 확인
+  dictionary: DICT_4X4_50 # 출력한 마커 종류와 같아야 함
+  frames: 10
+  min_hits: 3
+  slots:                  # 기둥 카메라 화면 가로 위치(0~1)로 왼쪽/오른쪽 구분
+    left: [0.00, 0.50]    #  python -m store_robots.aruco_slot --camera 2 로 실제 위치를 보고 조정
+    right: [0.50, 1.00]
+
+act:
+  policies:               # act/train.sh 로 학습한 결과 (V2를 쓰면 경로만 바꾸면 됨)
+    left: ~/smart-store/act/outputs/train/act_left_v1/checkpoints/last/pretrained_model
+    right: ~/smart-store/act/outputs/train/act_right_v1/checkpoints/last/pretrained_model
+  tasks:                  # 녹화할 때 --dataset.single_task 와 같은 문장
+    left: "pick the left box and place it on the tray"
+    right: "pick the right box and place it on the tray"
+  duration: 20            # 초. 녹화 에피소드(15초)보다 약간 길게
+  # 카메라 이름(front, wrist)과 번호는 녹화할 때와 반드시 같아야 함 (act/env.sh 의 CAMS)
+  cameras: "{ front: {type: opencv, index_or_path: 2, width: 640, height: 480, fps: 30}, wrist: {type: opencv, index_or_path: 0, width: 640, height: 480, fps: 30}}"
+  extra_args: []
+
+# --mock 으로 실행할 때 덮어쓰는 값 (하드웨어 없이 흐름 확인용)
+mock:
+  mock_speed: 400.0
+  aruco:
+    image: ""             # 마커 사진 경로를 넣으면 그 사진으로 검출. 비우면 Back이 준 slot 사용
+    enabled: false
+  act:
+    command_override: ["python3", "-c", "import time; print('fake rollout'); time.sleep(2)"]

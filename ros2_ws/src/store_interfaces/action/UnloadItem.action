@@ -1,0 +1,16 @@
+# Dobot: TurtleBot3 트레이 위 상품을 컨베이어로 옮긴다.
+# Goal
+string command_id
+int32 order_id
+int32 product_id
+int32 marker_id
+string source          # "turtlebot_tray"
+string destination     # "conveyor"
+---
+# Result
+bool success
+string message
+---
+# Feedback
+string stage
+float32 progress

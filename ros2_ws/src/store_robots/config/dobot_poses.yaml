@@ -1,0 +1,14 @@
+# Dobot Magician 자세표 [x, y, z, r] (mm, deg, Dobot 베이스 좌표)
+# !! mock용 임시값. 교육장에서 아래로 실제 값을 채운다.
+#    ros2 run store_robots dobot_teach --port /dev/ttyACM0   (magician 스택 띄우기 전에)
+#    -> Dobot 팔의 잠금 해제 버튼을 누른 채 손으로 옮기고 Enter, 출력 줄 붙여넣기
+end_effector: suction   # suction | gripper
+
+poses:
+  home:         [200.0,    0.0,  50.0, 0.0]
+  # TurtleBot3 트레이 (터틀봇이 컨베이어 앞에 도착했을 때)
+  tray_pre:     [220.0,  120.0,  40.0, 0.0]
+  tray:         [220.0,  120.0, -20.0, 0.0]
+  # 컨베이어 벨트 위 내려놓는 위치
+  conveyor_pre: [220.0, -120.0,  40.0, 0.0]
+  conveyor:     [220.0, -120.0,  -5.0, 0.0]

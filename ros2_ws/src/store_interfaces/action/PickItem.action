@@ -1,0 +1,15 @@
+# SO-101: 진열대 slot에서 상품을 집어 TurtleBot3 트레이에 올린다.
+# Goal
+string command_id      # Back이 보낸 UUID (로그 추적용)
+int32 order_id
+int32 product_id
+int32 marker_id
+string slot            # Back params.pickup_position.slot (예: "A")
+---
+# Result
+bool success
+string message
+---
+# Feedback
+string stage
+float32 progress       # 0.0 ~ 1.0
