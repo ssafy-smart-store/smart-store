@@ -49,6 +49,8 @@ ros2 launch store_robots store_robots.launch.py token:=dev-token so101_driver:=w
 
 ## 협업 규칙
 
+처음이면 [CONTRIBUTING.md](CONTRIBUTING.md)부터 읽는다 (clone → 브랜치 → PR 순서, 막혔을 때 해결법).
+
 - `main`은 항상 실행되는 상태 유지. 작업은 `feat/<이름>` 브랜치에서 하고 하루 한 번 이상 PR로 합친다.
 - **`backend/docs/API_SPEC.md`와 `ros2_ws/src/store_interfaces`를 바꾸는 PR은 영향받는 담당자가 확인 후 합친다.**
 - 비밀값은 `.env`(커밋 금지), 예시는 `.env.example`에만.
