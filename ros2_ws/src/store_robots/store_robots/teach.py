@@ -25,7 +25,7 @@ def so101_main():
         print(f'토크를 끄지 못했습니다 ({e}). leader 팔 텔레오퍼레이션으로 자세를 잡은 뒤 읽으세요.')
     try:
         while True:
-            name = input('자세 이름 (예: slot_A_pre, 빈 입력=종료): ').strip()
+            name = input('자세 이름 (예: box_pre, box, tray_pre, tray, home, 빈 입력=종료): ').strip()
             if not name:
                 break
             j = d.read_joints()
