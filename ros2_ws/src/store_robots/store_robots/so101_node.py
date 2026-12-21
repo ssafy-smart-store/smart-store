@@ -43,7 +43,7 @@ class So101Node(RobotActionServer):
             return [('worker_pick', lambda: self.driver.pick(
                 goal.command_id, goal.marker_id, goal.slot,
                 on_stage=lambda s: self.get_logger().info(f'  worker stage: {s}')))]
-        return so101_pick_steps(self.driver, self.cfg['poses'], goal.slot, fail_at)
+        return so101_pick_steps(self.driver, self.cfg['poses'], fail_at)   # slot은 쓰지 않음 (늘 같은 자리)
 
 
 def main(args=None):

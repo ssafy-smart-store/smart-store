@@ -91,13 +91,9 @@ class LocalDriverExecutor:
     def start(self, job, done):
         from store_robots.motion import (Cancelled, StepFailed, dobot_unload_steps,
                                          run_steps, so101_pick_steps)
-        p = job.cmd['params']
         fail_at, self.fail_next = self.fail_next, None
         if self.robot == 'so101' and job.command == 'pick':
-            slot = (p.get('pickup_position') or {}).get('slot')
-            if not slot:
-                raise CommandError('pick: params.pickup_position.slot 없음')
-            steps = so101_pick_steps(self.driver, self.poses, slot, fail_at)
+            steps = so101_pick_steps(self.driver, self.poses, fail_at)   # 상품과 상관없이 같은 자리
         elif self.robot == 'dobot' and job.command == 'unload':
             steps = dobot_unload_steps(self.driver, self.poses, fail_at)
         else:

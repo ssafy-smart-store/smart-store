@@ -1,6 +1,6 @@
 # Smart Store — 이기종 로봇 협업 스토어 (SSAFY 팀 프로젝트)
 
-웹 주문 → SO-101이 ArUco로 주문 박스를 찾아 ACT로 집어 TurtleBot3에 적재 → TurtleBot3 운반 →
+웹 주문 → SO-101이 앞에 놓인 박스를 ACT로 집어 TurtleBot3에 적재 → TurtleBot3 운반 →
 Dobot 하역 → 컨베이어 ArUco 검수·분류 → TurtleBot3 복귀
 
 ## 구성
@@ -82,7 +82,7 @@ ros2 launch store_robots store_robots.launch.py token:=dev-token so101_driver:=w
 ## 테스트
 
 ```bash
-# 로봇 코드: ROS 없이 동작. lerobot 환경에서 실행 (시스템 python3은 OpenCV가 낮아 cv2.aruco 없음 -> 7개 실패)
+# 로봇 코드: ROS 없이 동작 (lerobot 환경 또는 시스템 python3)
 conda activate lerobot
 (cd ros2_ws/src/store_robots && python -m pytest -p no:anyio test -q)
 

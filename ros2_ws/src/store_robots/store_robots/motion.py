@@ -25,16 +25,17 @@ def run_steps(steps, should_cancel, on_feedback=lambda stage, progress: None):
     on_feedback('done', 1.0)
 
 
-def so101_pick_steps(driver, poses, slot, fail_at=None):
-    """SO-101 pick 시퀀스: 홈 -> slot 위 -> 내려가 집기 -> 들기 -> 트레이 위 -> 놓기 -> 홈.
+def so101_pick_steps(driver, poses, fail_at=None):
+    """SO-101 pick 시퀀스: 홈 -> 앞쪽 박스 위 -> 내려가 집기 -> 들기 -> 먼 쪽 트레이 위 -> 놓기 -> 홈.
+    상품 구분은 컨베이어에서 하므로 팔은 늘 같은 자리(box)에서 집는다.
 
-    poses: so101.yaml의 poses 딕셔너리 (관절 이름 -> 값)
+    poses: so101_poses.yaml의 poses 딕셔너리 (관절 이름 -> 값)
     fail_at: 강제 실패를 낼 stage 이름 (시연용), None이면 정상
     """
-    pre, at = f'slot_{slot}_pre', f'slot_{slot}'
+    pre, at = 'box_pre', 'box'
     for key in ('home', pre, at, 'tray_pre', 'tray'):
         if key not in poses:
-            raise StepFailed(f'SO-101 자세 "{key}"가 설정에 없습니다 (slot={slot!r})')
+            raise StepFailed(f'SO-101 자세 "{key}"가 설정에 없습니다 (so101_poses.yaml)')
 
     def move(key):
         return lambda: driver.move_joints(poses[key])
@@ -49,8 +50,8 @@ def so101_pick_steps(driver, poses, slot, fail_at=None):
     steps = [
         ('home', move('home')),
         ('open_gripper', driver.open_gripper),
-        ('approach_slot', move(pre)),
-        ('descend_slot', move(at)),
+        ('approach_box', move(pre)),
+        ('descend_box', move(at)),
         ('grasp', fail_or('grasp', driver.close_gripper)),
         ('lift', move(pre)),
         ('approach_tray', move('tray_pre')),

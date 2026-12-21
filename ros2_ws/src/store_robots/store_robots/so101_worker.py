@@ -4,10 +4,9 @@
 rclpy 노드 안에서 LeRobot을 import할 수 없다. 그래서 so101_node(ROS)는 이 프로세스에 HTTP로 일을 넘긴다.
 
 pick 한 번 (pick_mode: act, 기본)
-    1. 기둥(front) 카메라로 ArUco 검출 -> 주문 마커가 왼쪽/오른쪽 중 어디 있는지 판단
-    2. 그쪽 ACT 정책으로 lerobot-rollout 실행 (대기 자세 -> 집기 -> 트레이에 놓기 -> 대기 자세)
-       정책은 녹화 때처럼 대기 자세에서 시작해 대기 자세로 끝나므로 teach 이동이 필요 없다.
-pick_mode: teach 이면 2번 대신 so101_poses.yaml의 고정 자세로 집는다 (ACT가 안 될 때 예비).
+    ACT 정책 하나로 lerobot-rollout 실행: 대기 자세 -> 팔 앞쪽 박스 집기 -> 먼 쪽 트레이에 놓기 -> 대기 자세.
+    어떤 상품 주문이든 동작은 같다. 무슨 상품인지는 컨베이어 웹캠이 ArUco로 확인해 분류한다.
+pick_mode: teach 이면 ACT 대신 so101_poses.yaml의 고정 자세로 집는다 (ACT가 안 될 때 예비).
 
 실행
     conda activate lerobot
@@ -16,8 +15,8 @@ pick_mode: teach 이면 2번 대신 so101_poses.yaml의 고정 자세로 집는�
     python -m store_robots.so101_worker --mock             # 팔·카메라 없이 흐름만
 
 HTTP (127.0.0.1:8100)
-    POST /pick   {"command_id", "marker_id", "slot"}  -> 202 / 409(사용 중)
-    GET  /status                                      -> {"command_id", "state", "stage", "message", "slot"}
+    POST /pick   {"command_id", "marker_id", "slot"}  -> 202 / 409(사용 중)   (marker_id·slot은 로그용)
+    GET  /status                                      -> {"command_id", "state", "stage", "message"}
     POST /cancel {"command_id"}                       -> 202
 """
 import argparse
@@ -31,7 +30,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import yaml
 
-from store_robots import aruco_slot
 from store_robots.drivers.so101_driver import make_so101_driver
 from store_robots.motion import Cancelled, StepFailed, run_steps, so101_pick_steps
 
@@ -47,22 +45,36 @@ def load_config(path):
     return cfg
 
 
-def build_rollout_cmd(cfg, side):
+def camera_arg(a):
+    """yaml에 cameras가 있으면 그대로, 없으면 act/env.sh 의 CAMS를 그대로 쓴다 (녹화 때와 항상 같게)."""
+    if a.get('cameras'):
+        return a['cameras']
+    env_sh = os.path.expanduser(a.get('env_sh', '~/smart-store/act/env.sh'))
+    if not os.path.exists(env_sh):
+        raise StepFailed(f'카메라 설정이 없습니다: act.cameras 도 {env_sh} 도 없음')
+    out = subprocess.run(['bash', '-c', 'source "$0" >/dev/null && printf %s "$CAMS"', env_sh],
+                         capture_output=True, text=True, timeout=10)
+    if 'index_or_path: ,' in out.stdout or not out.stdout:
+        raise StepFailed(f'카메라를 찾지 못했습니다 (USB 연결 확인): {out.stderr.strip()}')
+    return out.stdout
+
+
+def build_rollout_cmd(cfg):
     r, a = cfg['robot'], cfg['act']
     if a.get('command_override'):               # 테스트용 가짜 명령
         return list(a['command_override'])
-    policy = a['policies'].get(side)
+    policy = a.get('policy')
     if not policy:
-        raise StepFailed(f'{side} 정책 경로가 설정에 없습니다 (act.policies.{side})')
+        raise StepFailed('ACT 정책 경로가 설정에 없습니다 (act.policy)')
     return [
         a.get('rollout_bin', 'lerobot-rollout'),
         '--strategy.type=base',
         '--robot.type=so101_follower',
         f'--robot.port={r["port"]}',
         f'--robot.id={r["id"]}',
-        f'--robot.cameras={a["cameras"]}',
+        f'--robot.cameras={camera_arg(a)}',
         f'--policy.path={os.path.expanduser(policy)}',
-        f'--task={a["tasks"].get(side, "pick")}',
+        f'--task={a.get("task", "pick the box and place it on the tray")}',
         f'--duration={a.get("duration", 20)}',
     ] + list(a.get('extra_args', []))
 
@@ -71,14 +83,13 @@ class Job:
     def __init__(self, req):
         self.command_id = str(req.get('command_id', ''))
         self.marker_id = int(req.get('marker_id', -1))
-        self.back_slot = req.get('slot')
-        self.state, self.stage, self.message, self.slot = 'RUNNING', 'start', '', None
+        self.state, self.stage, self.message = 'RUNNING', 'start', ''
         self.cancel = threading.Event()
         self.proc = None
 
     def view(self):
         return {'command_id': self.command_id, 'state': self.state, 'stage': self.stage,
-                'message': self.message, 'slot': self.slot}
+                'message': self.message}
 
 
 class So101Worker:
@@ -118,24 +129,8 @@ class So101Worker:
         job.stage = name
         self.log(f'[{job.command_id[:8]}] {name}')
 
-    def _find_side(self, job):
-        ac = self.cfg.get('aruco', {})
-        if not ac.get('enabled', True):
-            return job.back_slot
-        src = ac.get('image') if self.mock and ac.get('image') else ac.get('camera', 0)
-        if isinstance(src, str) and os.path.isfile(src):
-            import cv2
-            frames = [cv2.imread(src)] * int(ac.get('frames', 10))
-        else:
-            frames = aruco_slot.grab_frames(src, int(ac.get('frames', 10)))
-        side, found = aruco_slot.find_slot(frames, job.marker_id, ac)
-        if side is None:
-            seen = ', '.join(f'{i}@{x:.2f}' for i, (x, _) in sorted(found.items())) or '없음'
-            raise StepFailed(f'주문 마커 {job.marker_id} 미검출 (보인 마커: {seen})')
-        return side
-
-    def _run_act(self, job, side):
-        cmd = build_rollout_cmd(self.cfg, side)
+    def _run_act(self, job):
+        cmd = build_rollout_cmd(self.cfg)
         self.log('rollout: ' + ' '.join(cmd))
         timeout = float(self.cfg['act'].get('duration', 20)) + 60
         job.proc = subprocess.Popen(cmd, start_new_session=True,
@@ -159,7 +154,7 @@ class So101Worker:
         if job.proc.returncode != 0:
             raise StepFailed(f'lerobot-rollout 종료코드 {job.proc.returncode}: ' + ' | '.join(tail[-3:]))
 
-    def _run_teach(self, job, side):
+    def _run_teach(self, job):
         pc = self.cfg['pose_cfg']
         if self.driver is None:
             kw = dict(gripper_open=float(pc.get('gripper_open', 60.0)),
@@ -172,21 +167,19 @@ class So101Worker:
         self.driver.cancel_check = job.cancel.is_set
         self.driver.connect()
         try:
-            run_steps(so101_pick_steps(self.driver, pc['poses'], side), job.cancel.is_set)
+            run_steps(so101_pick_steps(self.driver, pc['poses']), job.cancel.is_set)
         finally:
             self.driver.cancel_check = lambda: False
             self.driver.disconnect()   # 끊어 두어야 다음에 rollout이 포트를 쓸 수 있다
 
     def _run(self, job):
         try:
-            self._stage(job, 'aruco')
-            job.slot = self._find_side(job)
             if self.cfg.get('pick_mode', 'act') == 'teach':
                 self._stage(job, 'teach_pick')
-                self._run_teach(job, job.slot)
+                self._run_teach(job)
             else:
-                self._stage(job, f'act_{job.slot}')
-                self._run_act(job, job.slot)
+                self._stage(job, 'act')
+                self._run_act(job)
             job.state, job.stage = 'SUCCEEDED', 'done'
         except Cancelled as e:
             job.state, job.message = 'CANCELED', f'정지됨 ({e})'
