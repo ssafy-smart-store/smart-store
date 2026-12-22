@@ -5,6 +5,7 @@ import {chromium} from './web/node_modules/playwright/index.mjs';
 import assert from 'node:assert/strict';
 
 import {randomUUID} from 'node:crypto';
+import net from 'node:net';
 const env={...process.env,STORE_DB:'data/tests/'+randomUUID()+'.sqlite'};
 let server,exit;
 async function start(){
@@ -18,8 +19,16 @@ async function start(){
   throw Error('Startup timeout');
 }
 async function stop(){
-  server.stdin.end('q\n');
-  assert.equal((await exit)[0],0);
+  const idle=net.connect(5220,'127.0.0.1');
+  await once(idle,'connect');
+  const deadline=setTimeout(()=>server.kill(),15000);
+  try{
+    server.stdin.end('q\n');
+    assert.equal((await exit)[0],0);
+  }finally{
+    clearTimeout(deadline);
+    idle.destroy();
+  }
 }
 const url='http://127.0.0.1:5220';
 let browser;

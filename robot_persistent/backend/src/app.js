@@ -12,6 +12,11 @@ export function createApp(config=getConfig()) {
   const app=express();
   const server=createServer(app);
   const wss=new WebSocketServer({noServer:true,maxPayload:1024});
+  const sockets=new Set();
+  server.on('connection',socket=>{
+    sockets.add(socket);
+    socket.once('close',()=>sockets.delete(socket));
+  });
   const connections=new Map();
   const orchestrator=new Orchestrator(db,config,event=>{
     for(const [ws,scope] of connections) {
@@ -127,7 +132,10 @@ export function createApp(config=getConfig()) {
     closeDobotCamera();
     for(const ws of connections.keys())ws.terminate();
     wss.close();
-    await new Promise(resolve=>server.close(resolve));
+    const stopped=new Promise(resolve=>server.close(resolve));
+    // 브라우저가 요청을 보내기 전에 열어 둔 연결과 업그레이드된 연결도 정리한다.
+    for(const socket of sockets)socket.destroy();
+    await stopped;
     db.close();
   };
   return {app,server,db,orchestrator,close};
