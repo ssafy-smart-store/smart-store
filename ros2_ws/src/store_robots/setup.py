@@ -14,7 +14,7 @@ setup(
         ('share/' + package_name + '/config', glob('config/*.yaml')),
         ('share/' + package_name + '/launch', glob('launch/*.launch.py')),
     ],
-    install_requires=['setuptools', 'pyyaml'],
+    install_requires=['setuptools', 'pyyaml', 'numpy'],
     zip_safe=True,
     maintainer='dev',
     maintainer_email='dev@example.com',
@@ -27,6 +27,7 @@ setup(
             'dobot_node = store_robots.dobot_node:main',
             'gateway_node = store_robots.gateway_node:main',
             'dobot_teach = store_robots.teach:dobot_main',
+            'dobot_calib = store_robots.dobot_calib:main',
         ],
     },
 )

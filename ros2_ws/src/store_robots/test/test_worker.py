@@ -15,6 +15,7 @@ CFG = os.path.join(os.path.dirname(__file__), '..', 'config', 'so101_worker.yaml
 
 def test_rollout_cmd_uses_single_policy():
     cfg = load_config(CFG)
+    cfg['act']['cameras'] = '{ front: {type: opencv, index_or_path: /dev/x}}'   # 카메라 연결 여부와 무관하게
     cmd = build_rollout_cmd(cfg)
     assert '--strategy.type=base' in cmd and '--robot.type=so101_follower' in cmd
     assert any(c.startswith('--policy.path=') and 'act_box_v1' in c for c in cmd)

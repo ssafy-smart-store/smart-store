@@ -10,9 +10,18 @@
 pydobot의 move_to(wait=True)는 도착까지 블록하므로 정지 요청은 '현재 이동 한 구간이 끝난 뒤'에 반영된다.
 """
 import math
+import os
 import time
 
 from store_robots.motion import Cancelled
+
+
+def default_port():
+    """DOBOT_PORT 환경변수(act/env.sh, 보드 시리얼 by-id 경로). 없으면 /dev/ttyACM0.
+
+    USB 허브에 SO-101 보드도 꽂혀 있으면 ttyACM0이 SO-101일 수 있으니 DOBOT_PORT를 쓸 것.
+    """
+    return os.environ.get('DOBOT_PORT') or '/dev/ttyACM0'
 
 
 class MockDobotDriver:
@@ -52,13 +61,13 @@ class MockDobotDriver:
 class PyDobotDriver:
     """pip install pydobot. Dobot Magician 전용.
 
-    교육장 PC에서는 /dev/ttyACM0 으로 잡혔다 (Vision기반 피킹 1강). 권한 오류가 나면
+    포트는 DOBOT_PORT 환경변수 (default_port 참고). 권한 오류가 나면
     `sudo usermod -aG dialout $USER` 후 재로그인.
     RoboDK가 같은 포트(Dobot.py 드라이버)를 잡고 있으면 연결되지 않으니 RoboDK 연결은 끊고 쓸 것.
     """
 
-    def __init__(self, port='/dev/ttyACM0', end_effector='suction', logger=print, **_):
-        self.port = port
+    def __init__(self, port=None, end_effector='suction', logger=print, **_):
+        self.port = port or default_port()
         self.end_effector = end_effector
         self.log = logger
         self.dev = None
