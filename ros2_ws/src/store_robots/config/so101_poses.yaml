@@ -4,18 +4,17 @@
 #    -> 팔을 손으로 각 자세에 두고 Enter, 출력된 줄을 그대로 붙여넣기
 #
 # pick_mode: teach (ACT 예비용)에서만 쓰는 자세. 기본(act)에서는 ACT 정책이 직접 움직인다.
-# 칸 이름은 left / right (so101_worker.yaml 의 aruco.slots 와 같아야 함).
+# 동작은 하나: 팔 앞쪽 가까이(box)의 박스를 집어 먼 쪽(tray, TurtleBot3 트레이)에 놓는다.
 gripper_open: 60.0
 gripper_closed: 5.0
 
 poses:
   home:      {shoulder_pan: 0.0,   shoulder_lift: -90.0, elbow_flex: 90.0, wrist_flex: 60.0, wrist_roll: 0.0}
 
-  slot_left_pre:  {shoulder_pan: 30.0, shoulder_lift: -20.0, elbow_flex: 30.0, wrist_flex: 60.0, wrist_roll: 0.0}
-  slot_left:      {shoulder_pan: 30.0, shoulder_lift: 0.0,   elbow_flex: 20.0, wrist_flex: 70.0, wrist_roll: 0.0}
-  slot_right_pre: {shoulder_pan: 60.0, shoulder_lift: -20.0, elbow_flex: 30.0, wrist_flex: 60.0, wrist_roll: 0.0}
-  slot_right:     {shoulder_pan: 60.0, shoulder_lift: 0.0,   elbow_flex: 20.0, wrist_flex: 70.0, wrist_roll: 0.0}
+  # 팔 앞쪽 가까이 둔 박스
+  box_pre:   {shoulder_pan: 0.0, shoulder_lift: -40.0, elbow_flex: 60.0, wrist_flex: 70.0, wrist_roll: 0.0}
+  box:       {shoulder_pan: 0.0, shoulder_lift: -25.0, elbow_flex: 55.0, wrist_flex: 80.0, wrist_roll: 0.0}
 
-  # TurtleBot3 트레이 (터틀봇이 진열대 앞에 도착했을 때 위치 기준)
-  tray_pre:  {shoulder_pan: -60.0, shoulder_lift: -20.0, elbow_flex: 30.0, wrist_flex: 60.0, wrist_roll: 0.0}
-  tray:      {shoulder_pan: -60.0, shoulder_lift: 5.0,   elbow_flex: 15.0, wrist_flex: 70.0, wrist_roll: 0.0}
+  # 먼 쪽 TurtleBot3 트레이 (터틀봇이 팔 앞에 도착했을 때 위치 기준)
+  tray_pre:  {shoulder_pan: 0.0, shoulder_lift: 0.0,   elbow_flex: 10.0, wrist_flex: 60.0, wrist_roll: 0.0}
+  tray:      {shoulder_pan: 0.0, shoulder_lift: 15.0,  elbow_flex: 0.0,  wrist_flex: 65.0, wrist_roll: 0.0}

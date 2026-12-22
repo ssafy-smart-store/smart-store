@@ -32,21 +32,23 @@ def fast_dobot():
 def test_so101_pick_reaches_tray_and_releases():
     d, cfg = fast_so101(), load('so101_poses.yaml')
     stages = []
-    run_steps(so101_pick_steps(d, cfg['poses'], 'right'), lambda: False, lambda s, p: stages.append(s))
+    run_steps(so101_pick_steps(d, cfg['poses']), lambda: False, lambda s, p: stages.append(s))
     assert stages[0] == 'home' and stages[-1] == 'done'
     assert 'grasp' in stages and stages.index('grasp') < stages.index('release')
     assert d.read_joints()['shoulder_pan'] == pytest.approx(cfg['poses']['home']['shoulder_pan'])
     assert d.read_joints()['gripper'] == pytest.approx(cfg['gripper_open'])
 
 
-def test_so101_unknown_slot_fails_with_reason():
-    with pytest.raises(StepFailed, match='slot_Z'):
-        so101_pick_steps(fast_so101(), load('so101_poses.yaml')['poses'], 'Z')
+def test_so101_missing_pose_fails_with_reason():
+    poses = dict(load('so101_poses.yaml')['poses'])
+    del poses['box']
+    with pytest.raises(StepFailed, match='"box"'):
+        so101_pick_steps(fast_so101(), poses)
 
 
 def test_force_fail_stage():
     d = fast_so101()
-    steps = so101_pick_steps(d, load('so101_poses.yaml')['poses'], 'left', fail_at='grasp')
+    steps = so101_pick_steps(d, load('so101_poses.yaml')['poses'], fail_at='grasp')
     with pytest.raises(StepFailed, match='grasp'):
         run_steps(steps, lambda: False)
 

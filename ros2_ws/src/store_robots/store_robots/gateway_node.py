@@ -32,9 +32,8 @@ def _base_goal(goal, cmd):
 
 
 def pick_goal(cmd):
-    slot = (cmd['params'].get('pickup_position') or {}).get('slot')
-    if not slot:
-        raise CommandError('pick: params.pickup_position.slot 없음')
+    # SO-101은 상품과 상관없이 늘 같은 자리에서 집는다. slot은 Back이 보내면 로그용으로만 넘긴다.
+    slot = (cmd['params'].get('pickup_position') or {}).get('slot') or ''
     g = _base_goal(PickItem.Goal(), cmd)
     g.slot = str(slot)
     return g

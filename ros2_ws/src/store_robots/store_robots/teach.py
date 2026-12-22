@@ -1,7 +1,7 @@
 """교육장에서 실제 자세값을 읽어 yaml에 붙여넣기 위한 도구 (ROS 불필요).
 
     (conda env lerobot) python -m store_robots.teach so101 --port /dev/ttyACM1 --id my_follower_arm
-    ros2 run store_robots dobot_teach --port /dev/ttyACM0   # magician 스택을 띄우기 전에 (포트 공유 불가)
+    ros2 run store_robots dobot_teach        # magician 스택을 띄우기 전에 (포트 공유 불가). 포트는 $DOBOT_PORT
 
 자세 이름을 입력하고 Enter -> 현재 값을 yaml 한 줄로 출력한다. 빈 입력이면 종료.
 """
@@ -25,7 +25,7 @@ def so101_main():
         print(f'토크를 끄지 못했습니다 ({e}). leader 팔 텔레오퍼레이션으로 자세를 잡은 뒤 읽으세요.')
     try:
         while True:
-            name = input('자세 이름 (예: slot_A_pre, 빈 입력=종료): ').strip()
+            name = input('자세 이름 (예: box_pre, box, tray_pre, tray, home, 빈 입력=종료): ').strip()
             if not name:
                 break
             j = d.read_joints()
@@ -37,10 +37,11 @@ def so101_main():
 
 def dobot_main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--port', default='/dev/ttyACM0')
+    from store_robots.drivers.dobot_driver import PyDobotDriver, default_port
+    ap.add_argument('--port', default=default_port(), help='기본: $DOBOT_PORT (source act/env.sh)')
     a = ap.parse_args()
+    print(f'Dobot 포트: {a.port}')
 
-    from store_robots.drivers.dobot_driver import PyDobotDriver
     d = PyDobotDriver(port=a.port)
     d.connect()
     print('팔 위쪽의 잠금 해제 버튼을 누른 채 손으로 옮긴 뒤 이름을 입력하세요.')

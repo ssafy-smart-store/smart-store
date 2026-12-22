@@ -1,14 +1,11 @@
-"""so101_worker / ArUco 테스트 (ROS·팔 없이). python3 -m pytest test -q"""
+"""so101_worker 테스트 (ROS·팔 없이). python -m pytest -p no:anyio test -q"""
 import os
 import sys
 import threading
 import time
 
-import cv2
-import numpy as np
 import pytest
 
-from store_robots import aruco_slot
 from store_robots.drivers.so101_worker_client import So101WorkerClient
 from store_robots.motion import Cancelled, StepFailed
 from store_robots.so101_worker import So101Worker, build_rollout_cmd, load_config, serve
@@ -16,46 +13,46 @@ from store_robots.so101_worker import So101Worker, build_rollout_cmd, load_confi
 CFG = os.path.join(os.path.dirname(__file__), '..', 'config', 'so101_worker.yaml')
 
 
-def shelf_image(markers, w=640, h=480):
-    """흰 배경에 (marker_id, x비율) 마커를 그린 가짜 기둥 카메라 영상."""
-    img = np.full((h, w, 3), 255, np.uint8)
-    d = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
-    for mid, xr in markers:
-        m = cv2.aruco.generateImageMarker(d, mid, 80)
-        x0, y0 = int(xr * w) - 40, h // 2 - 40
-        img[y0:y0 + 80, x0:x0 + 80] = cv2.cvtColor(m, cv2.COLOR_GRAY2BGR)
-    return img
-
-
-def test_aruco_left_right():
-    img = shelf_image([(10, 0.25), (11, 0.75)])
-    cfg = {'slots': aruco_slot.DEFAULT_SLOTS, 'min_hits': 3}
-    assert aruco_slot.find_slot([img] * 5, 10, cfg)[0] == 'left'
-    assert aruco_slot.find_slot([img] * 5, 11, cfg)[0] == 'right'
-    slot, found = aruco_slot.find_slot([img] * 5, 99, cfg)
-    assert slot is None and set(found) == {10, 11}
-
-
-def test_aruco_swapped_boxes_follow_marker():
-    # 박스 위치를 바꿔 놓으면 마커 위치를 따라간다
-    img = shelf_image([(11, 0.25), (10, 0.75)])
-    assert aruco_slot.find_slot([img] * 5, 11, {'min_hits': 3})[0] == 'left'
-
-
-def test_rollout_cmd_uses_side_policy():
+def test_rollout_cmd_uses_single_policy():
     cfg = load_config(CFG)
-    cmd = build_rollout_cmd(cfg, 'right')
+    cfg['act']['cameras'] = '{ front: {type: opencv, index_or_path: /dev/x}}'   # 카메라 연결 여부와 무관하게
+    cmd = build_rollout_cmd(cfg)
     assert '--strategy.type=base' in cmd and '--robot.type=so101_follower' in cmd
-    assert any(c.startswith('--policy.path=') and 'act_right' in c for c in cmd)
-    assert '--task=pick the right box and place it on the tray' in cmd
+    assert any(c.startswith('--policy.path=') and 'act_box_v1' in c for c in cmd)
+    assert '--task=pick the box and place it on the tray' in cmd
+
+
+def test_rollout_cameras_come_from_act_env(tmp_path):
+    """yaml에 cameras가 없으면 act/env.sh 의 CAMS(녹화 때 쓴 것)를 그대로 넘긴다."""
+    env = tmp_path / 'env.sh'
+    env.write_text('export CAMS="{ front: {type: opencv, index_or_path: /dev/a}, wrist: {type: opencv, index_or_path: /dev/b}}"\n')
+    cfg = load_config(CFG)
+    cfg['act'].pop('cameras', None)
+    cfg['act']['env_sh'] = str(env)
+    cmd = build_rollout_cmd(cfg)
+    assert '--robot.cameras={ front: {type: opencv, index_or_path: /dev/a}, wrist: {type: opencv, index_or_path: /dev/b}}' in cmd
+    env.write_text('export CAMS="{ front: {type: opencv, index_or_path: /dev/a, w: 1}, wrist: {type: opencv, index_or_path: , w: 1}}"\n')
+    with pytest.raises(StepFailed, match='카메라'):
+        build_rollout_cmd(cfg)
+
+
+def test_task_matches_act_env():
+    """녹화(act/env.sh TASK)와 실행(so101_worker.yaml act.task) 문장이 다르면 정책이 엉뚱하게 움직인다."""
+    env = open(os.path.join(os.path.dirname(__file__), '..', '..', '..', '..', 'act', 'env.sh'),
+               encoding='utf-8').read()
+    assert f'TASK="{load_config(CFG)["act"]["task"]}"' in env
+
+
+def test_missing_policy_fails_with_reason():
+    cfg = load_config(CFG)
+    cfg['act'].pop('policy')
+    with pytest.raises(StepFailed, match='act.policy'):
+        build_rollout_cmd(cfg)
 
 
 @pytest.fixture
-def worker(tmp_path):
+def worker():
     cfg = load_config(CFG)
-    img = tmp_path / 'shelf.png'
-    cv2.imwrite(str(img), shelf_image([(10, 0.25), (11, 0.75)]))
-    cfg['aruco'].update(enabled=True, image=str(img))
     cfg['act']['command_override'] = [sys.executable, '-c', 'import time; time.sleep(1.0)']
     cfg['mock_speed'] = 5000.0
     w = So101Worker(cfg, mock=True, log=lambda m: None)
@@ -65,18 +62,20 @@ def worker(tmp_path):
     srv.shutdown()
 
 
-def test_act_pick_flow(worker):
+def test_act_pick_flow_same_for_any_product(worker):
     _, url = worker
-    stages = []
-    st = So101WorkerClient(url, logger=lambda m: None, poll=0.05).pick('c1', 11, 'B', stages.append)
-    assert st['state'] == 'SUCCEEDED' and st['slot'] == 'right'
-    assert 'act_right' in stages and stages[-1] == 'done'
+    for i, (marker, slot) in enumerate(((10, 'A'), (12, 'C'))):   # 어떤 상품이든 같은 동작
+        stages = []
+        st = So101WorkerClient(url, logger=lambda m: None, poll=0.05).pick(f'c1{i}', marker, slot, stages.append)
+        assert st['state'] == 'SUCCEEDED'
+        assert stages[0] == 'act' and stages[-1] == 'done'
 
 
-def test_missing_marker_fails_with_reason(worker):
-    _, url = worker
-    with pytest.raises(StepFailed, match='마커 42 미검출'):
-        So101WorkerClient(url, logger=lambda m: None, poll=0.05).pick('c2', 42, 'A')
+def test_rollout_failure_reported(worker):
+    w, url = worker
+    w.cfg['act']['command_override'] = [sys.executable, '-c', 'print("motor error"); raise SystemExit(3)']
+    with pytest.raises(StepFailed, match='종료코드 3'):
+        So101WorkerClient(url, logger=lambda m: None, poll=0.05).pick('c2', 10, 'A')
 
 
 def test_cancel_during_act(worker):
@@ -87,7 +86,7 @@ def test_cancel_during_act(worker):
     cli.cancel_check = stop.is_set
 
     def on_stage(s):
-        if s.startswith('act_'):
+        if s == 'act':
             threading.Timer(0.3, stop.set).start()
 
     t0 = time.time()
