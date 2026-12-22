@@ -131,3 +131,44 @@ def test_calibration_with_tool_offset_is_rigid():
     # 런타임: 카메라 점 -> 끝 -> 플랜지 명령이 원래 플랜지와 같아야 함
     cmd = vision.tip_to_flange(vision.apply_rigid(R, t, cam[2]), 59.7)
     assert cmd == pytest.approx(flange[2], abs=1e-6)
+
+
+def _tilted_plate_scene(box_center_px=(400, 200), box_px=24, box_h=25.0):
+    """카메라가 비스듬히 본 상판(구멍 뚫림) + 그 위 상자의 합성 뎁스. 반환 depth, K, 상자 윗면 중심(카메라 mm)."""
+    fx = fy = 600.0
+    cx, cy = 320.0, 240.0
+    K = (fx, fy, cx, cy)
+    n = np.array([0.0, -0.35, -1.0])
+    n /= np.linalg.norm(n)
+    d = 500.0                                  # 평면: n·p + d = 0 (카메라 쪽 +)
+    h, w = 480, 640
+    uu, vv = np.meshgrid(np.arange(w), np.arange(h))
+    ray = np.dstack([(uu - cx) / fx, (vv - cy) / fy, np.ones_like(uu, float)])
+    z_plate = -d / (ray @ n)                   # 광선과 평면 교점의 z
+    depth = z_plate.copy()
+    depth[(uu % 20 < 5) & (vv % 20 < 5)] = z_plate[(uu % 20 < 5) & (vv % 20 < 5)] + 60   # 구멍(아래 바닥)
+    u0, v0 = box_center_px
+    sl = (slice(v0 - box_px // 2, v0 + box_px // 2), slice(u0 - box_px // 2, u0 + box_px // 2))
+    z_top = -(d - box_h) / (ray @ n)           # 평면에서 box_h 만큼 카메라 쪽으로 평행이동한 면
+    depth[sl] = z_top[sl]
+    zc = -(d - box_h) / (np.array([(u0 - 0.5 - cx) / fx, (v0 - 0.5 - cy) / fy, 1.0]) @ n)
+    top_center = np.array([(u0 - 0.5 - cx) / fx * zc, (v0 - 0.5 - cy) / fy * zc, zc])
+    return depth.astype(np.uint16), K, top_center
+
+
+def test_depth_detector_finds_box_on_tilted_perforated_plate():
+    depth, K, truth = _tilted_plate_scene()
+    res, why = vision.find_object_by_height(depth, K, roi=[200, 50, 620, 400])
+    assert why is None
+    assert res['height'] == pytest.approx(25, abs=3)
+    assert res['point'] == pytest.approx(truth, abs=3)
+
+
+def test_depth_detector_ignores_empty_plate_and_border_objects():
+    depth, K, _ = _tilted_plate_scene(box_px=0)
+    res, why = vision.find_object_by_height(depth, K, roi=[200, 50, 620, 400])
+    assert res is None and 'no object' in why
+    # 영역 가장자리에 걸친 높은 물체(Dobot 판 등)는 무시
+    depth2, K, _ = _tilted_plate_scene(box_center_px=(205, 200), box_px=40)
+    res, why = vision.find_object_by_height(depth2, K, roi=[200, 50, 620, 400])
+    assert res is None
