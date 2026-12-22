@@ -16,7 +16,7 @@ RESUME_REPO=${2:-}
 if [[ -n "$RESUME_REPO" ]]; then
   REPO=$RESUME_REPO; EXTRA=(--resume=true)
 else
-  REPO=$DATA_PREFIX/pick_box; EXTRA=()
+  REPO=$DATA_PREFIX/${NAME:-pick_box}; EXTRA=()   # NAME=... 으로 이름 앞부분을 바꿀 수 있음
 fi
 
 lerobot-record \
@@ -34,4 +34,4 @@ lerobot-record \
 
 echo
 echo "저장된 데이터셋 이름(뒤에 날짜·시각이 붙음)을 확인해서 적어 두세요:"
-ls -dt ~/.cache/huggingface/lerobot/$DATA_PREFIX/pick_box_* 2>/dev/null | head -3
+ls -dt ~/.cache/huggingface/lerobot/$DATA_PREFIX/${NAME:-pick_box}_* 2>/dev/null | head -3
