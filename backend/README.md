@@ -3,7 +3,7 @@
 ArUco 마커 기반 이기종 로봇 협업 스토어의 주문/공정 제어 서버.
 오늘은 고객 Front와 관리자 Front가 실제 로봇 없이 개발할 수 있도록 MOCK 모드를 기본 제공한다.
 
-## 실행 방법 (macOS / Ubuntu)
+## 실행 방법
 
 Node.js 24 이상 및 npm이 필요하다. 이 프로젝트는 Node.js 내장 `node:sqlite`를 사용한다.
 처음 실행할 때 SQLite 파일과 임시 상품 3개가 자동 생성된다.
@@ -15,7 +15,7 @@ cp .env.example .env
 npm start
 ```
 
-Windows PowerShell에서는 `cp .env.example .env` 대신 `Copy-Item .env.example .env`를 사용해도 된다.
+Windows에서는 [저장소의 PowerShell 실행 절차](../README.md#windows-powershell에서-실행)를 따른다. 백엔드 테스트는 PowerShell에서 `npm.cmd test`로 실행한다.
 
 기본 서버: http://127.0.0.1:3000
 DB: data/store.sqlite

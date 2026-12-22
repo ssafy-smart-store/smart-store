@@ -243,13 +243,19 @@ test('복구 중 서버 재시작 후 실패 상태 유지 및 수동 재복구'
   const {tmpdir}=await import('node:os');
   const {join}=await import('node:path');
   const dir=mkdtempSync(join(tmpdir(),'smart-store-recovery-')),dbPath=join(dir,'test.sqlite');
-  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  let activeFixture;
+  t.after(async()=>{
+    await activeFixture?.close();
+    rmSync(dir,{recursive:true,force:true});
+  });
   const f=await fixture({dbPath,mockRecoveryDelay:1500});
+  activeFixture=f;
   await f.request('/api/admin/robots/dobot/mock-fault',{});
   await f.request('/api/admin/robots/dobot/recover',{});
   await f.close();
+  activeFixture=undefined;
   const next=await fixture({dbPath,mockRecoveryDelay:120});
-  t.after(()=>next.close());
+  activeFixture=next;
   const state=await waitRobot(next,'dobot','ERROR');
   assert.match(state.error,/복구 결과 미확인/);
   await next.request('/api/admin/robots/dobot/recover',{});

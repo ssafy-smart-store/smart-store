@@ -3,6 +3,8 @@
 웹 주문 → SO-101이 앞에 놓인 박스를 ACT로 집어 TurtleBot3에 적재 → TurtleBot3 운반 →
 Dobot 하역 → 컨베이어 ArUco 검수·분류 → TurtleBot3 복귀
 
+저장소를 처음 받았다면 [웹·백엔드 문서 안내](docs/web-mvp/README.md)에서 실행 순서를 확인한다.
+
 ## 구성
 
 | 폴더 | 내용 | 담당 |
@@ -15,13 +17,35 @@ Dobot 하역 → 컨베이어 ArUco 검수·분류 → TurtleBot3 복귀
 | `ros2_ws/src/store_conveyor` | 컨베이어 ArUco 검수·분류 (자리만 있음) | 미정 |
 | `act/` | ACT 녹화·학습·rollout 스크립트 (데이터·모델은 올리지 않음) | 부건 |
 | `robodk/` | RoboDK 스테이션과 시나리오 스크립트 | 부건 |
-| `docs/web-mvp/` | 웹·Back MVP 원본 README, 검증 결과, 화면 캡처 | |
+| [`docs/web-mvp/`](docs/web-mvp/README.md) | 웹·백엔드 실행 순서, 카메라 연결, 검증 기록 | |
 
 TurtleBot3·컨베이어는 위 폴더에 패키지를 만들면 된다 (할 일은 각 폴더 README). 그 전까지는 Gateway가 일정 시간 뒤 완료로 대신 보고한다.
 
 ## 웹·Back 실행 (MOCK, ROS 없이)
 
-Node.js 24를 사용한다. 저장소 루트에서 `nvm use` 후 두 터미널에서 실행한다.
+### Node.js 24 확인 (Ubuntu / macOS)
+
+이 프로젝트는 Node.js 24를 사용한다. 백엔드와 프런트엔드를 서로 다른 터미널에서 실행하면, **두 터미널에서 각각** `node -v`를 실행하고 `v24.`로 시작하는지 확인한다. 한 터미널에서 바꾼 버전은 이미 열려 있는 다른 터미널에 적용되지 않는다.
+
+`nvm`을 사용한다면 각 터미널을 저장소 루트에서 열고 실행한다. `nvm install`은 이 프로젝트의 Node.js 버전을 처음 설치할 때만 필요하다.
+
+```bash
+# 최초 설치 시에만 nvm install
+nvm use
+node -v
+```
+
+이 Ubuntu 실습 PC에서는 테스트에 사용한 Node.js 24가 `/tmp`에 남아 있는 동안 아래 명령으로도 현재 터미널의 버전을 바꿀 수 있다. 새 터미널에서는 다시 실행한다.
+
+```bash
+export PATH=/tmp/smart-store-node24/bin:$PATH
+node -v  # v24.14.0
+```
+
+`node -v`가 `v12.22.9`처럼 오래된 버전을 표시하면, 백엔드의 `bad option: --env-file-if-exists=.env`, 설치 중 `EBADENGINE`, Vite 실행 중 `SyntaxError: Unexpected token '.'`가 발생할 수 있다. 위 방법으로 버전을 바꾼 뒤, 이전 버전으로 의존성을 설치했다면 해당 폴더에서 `npm ci`부터 다시 실행한다.
+
+### 백엔드와 프런트엔드 실행
+
 기존 `.env`가 있으면 보존하고, MOCK 실행 시 `backend/.env`의 `ROBOT_MODE=MOCK`을 확인한다.
 
 ```bash
@@ -42,7 +66,13 @@ npm run dev
 두 화면은 하나의 Vite 서버를 사용한다. 자세한 메뉴와 테스트 방법은 `web/README.md`를 참고한다.
 기본 실행에서는 개발용 장애 주입을 차단하며 기존 SQLite DB와 상품 초기 데이터는 유지한다.
 
+### Windows PowerShell에서 실행
+
+[Windows 시연 가이드](docs/web-mvp/guides/WINDOWS_DEMO.md)에서 PowerShell과 Git Bash 실행 명령, 주문 확인 방법을 볼 수 있다.
+
 ## 실행 (ROS Gateway 연동)
+
+백엔드와 프런트엔드용 터미널에서 각각 Node.js 24가 선택되어 있는지 확인한다. [Node.js 버전 확인 방법](#nodejs-24-확인-ubuntu--macos)
 
 ```bash
 # 터미널 1: Back (ROBOT_MODE=REAL 이어야 Gateway로 명령을 보냄)
