@@ -1,0 +1,6 @@
+{
+  "turtlebot3": {"name":"TurtleBot3","station":"운반 구역","checks":{"navigation":"Nav2","localization":"위치 추정","drive_idle":"주행 대기"}},
+  "so101": {"name":"SO-101","station":"진열대","checks":{"arm_idle":"팔 대기","camera":"전면 카메라","policy":"ACT 모델"}},
+  "dobot": {"name":"Dobot","station":"하역대","checks":{"homed":"원점 확인","depth":"깊이 카메라","arm_idle":"팔 대기"}},
+  "conveyor": {"name":"컨베이어","station":"분류대 · Raspberry Pi","checks":{"controller":"Pi 제어기","belt_stopped":"벨트 정지","camera":"검수 카메라"}}
+}
