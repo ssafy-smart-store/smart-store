@@ -36,5 +36,5 @@ npx playwright install chromium
 npm test
 ```
 
-기존 `TEST_RESULTS.md`와 화면 캡처는 이전 버전의 기록이다.
+[초기 검증 결과](TEST_RESULTS.md)와 [화면 캡처](screenshots/)는 이전 버전의 기록이다.
 실제 로봇 연동 검증은 이번 업데이트 범위에 포함되지 않는다.

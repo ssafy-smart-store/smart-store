@@ -4,6 +4,7 @@ import {WebSocketServer,WebSocket} from 'ws';
 import {openDb,listProducts,productById,createOrder,getOrder,httpError} from './db.js';
 import {Orchestrator} from './orchestrator.js';
 import {getConfig} from './config.js';
+import {addCameraRoutes} from './camera.js';
 
 export function createApp(config=getConfig()) {
   const db=openDb(config.dbPath);
@@ -82,6 +83,16 @@ export function createApp(config=getConfig()) {
     res.json(orchestrator.handleEvent(req.body));
   });
   app.post('/api/dev/mock/fault',(req,res)=>res.json(orchestrator.injectFault(req.body)));
+  const closeCamera = addCameraRoutes(app, config.cameraUrl, config.cameraPosition);
+  const closeSoArmCamera = addCameraRoutes(
+    app, config.cameraPosition === 'so101' ? null : config.cameraUrl, 'so101', 'so101'
+  );
+  const closeTurtleBotCamera = addCameraRoutes(
+    app, config.cameraPosition === 'turtlebot3' ? null : config.cameraUrl, 'turtlebot3', 'turtlebot3'
+  );
+  const closeDobotCamera = addCameraRoutes(
+    app, config.cameraPosition === 'dobot' ? null : config.dobotCameraUrl, 'dobot', 'dobot'
+  );
   app.use((req,res)=>res.status(404).json({error:'API를 찾을 수 없습니다.'}));
   app.use((err,req,res,next)=>{
     const status=err.status||500;
@@ -90,6 +101,10 @@ export function createApp(config=getConfig()) {
   });
   const close=async()=>{
     orchestrator.close();
+    closeCamera();
+    closeSoArmCamera();
+    closeTurtleBotCamera();
+    closeDobotCamera();
     for(const ws of connections.keys())ws.terminate();
     wss.close();
     await new Promise(resolve=>server.close(resolve));

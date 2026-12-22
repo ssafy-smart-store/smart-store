@@ -5,10 +5,12 @@ import {api} from '../api.js';
 import {useLive} from '../useLive.js';
 import {money,number,orderNumber,dateTime,steps,robots as robotNames,progress,statuses} from '../format.js';
 import Status from '../components/Status.vue';
+import CameraMonitor from '../components/CameraMonitor.vue';
 import Overview from './Overview.vue';
 import Inventory from './Inventory.vue';
 
 const orders=ref([]),robotStates=ref([]),products=ref([]),stockError=ref(''),detail=ref(null),selectedId=ref(null);
+const robotIds=computed(()=>robotStates.value.map(robot=>robot.robot));
 const pages={overview:{title:'공정 현황',description:'현재 공정의 진행률과 장비 현황을 확인합니다.'},robots:{title:'로봇 작업 상태',description:'장비별 작업, 카메라 영역 및 개별 제어를 확인합니다.'},orders:{title:'주문 관리',description:'주문 상태 집계, 주문 목록과 상품 내역을 확인합니다.'},inventory:{title:'재고 현황',description:'상품별 주문 가능 수량과 재고 부족 여부를 확인합니다.'}};
 function readRoute(){const id=location.hash.slice(1);return Object.hasOwn(pages,id)?id:'overview';}
 const robotBusy=ref(null),robotError=ref(''),actionNotice=ref('');
@@ -178,6 +180,7 @@ onBeforeUnmount(()=>{clearInterval(poll);window.removeEventListener('hashchange'
         <Inventory v-else-if="activeSection==='inventory'" :products="products" :stock-error="stockError" :loading="loading"/>
         <section v-else-if="activeSection==='robots'" id="page-robots" class="admin-section page-section">
           <div class="section-row"><p class="muted small-text">Back이 추적한 작업 상태 · 실제 장비의 안전 상태와 별개</p><span class="mode-tag">{{mode}}</span></div>
+          <div id="camera-common"></div>
           <div v-if="robotBlocked" class="queue-warning" role="status"><AlertTriangle :size="18"/><span>로봇 오류 또는 복구 중입니다. {{mode==='MOCK'?'모든 장비가 복구되면 실패한 공정부터 자동 재개합니다.':'실제 장비 상태 확인 및 복구가 필요합니다.'}}</span></div>
           <p class="operation-safety"><AlertTriangle :size="16"/> 정지 요청은 해당 장비의 실행 작업 또는 새 작업 할당을 멈춥니다. 오류 장비만 오류로 표시되며 후속 순차 공정은 대기합니다. 물리 비상정지를 대체하지 않습니다.</p>
           <div v-if="actionNotice" class="robot-action-notice" role="status">{{actionNotice}}</div>
@@ -191,9 +194,11 @@ onBeforeUnmount(()=>{clearInterval(poll);window.removeEventListener('hashchange'
               <div v-if="r.status==='ERROR'" class="robot-error-detail"><AlertTriangle :size="17"/><div><strong>{{r.error||'작업 오류'}}</strong><small v-if="r.fault_code">{{r.fault_code}}</small><small v-if="r.has_device_fault&&mode==='MOCK'">오류로 가상 작업 자동 정지</small></div></div>
               <div v-else-if="['HOMING','RESTARTING'].includes(r.status)" class="robot-recovery-detail" aria-live="polite"><RefreshCw :size="17" class="recovery-spin"/><div><strong>{{r.status==='HOMING'?'Home 복귀 중':'재시작 중'}}</strong><small>{{r.order_id?'복구 후 실패한 공정 자동 재개':'가상 장비 복구 절차 진행 중'}}</small></div></div>
               <div v-else-if="r.recovered_at&&r.status==='IDLE'" class="robot-recovered-detail"><CheckCircle2 :size="17"/><span>가상 복구 완료 · 대기</span></div>
-              <div class="robot-camera" :aria-label="robotNames[r.robot]+' CCTV 연결 대기'">
-                <div class="camera-head"><span>CCTV</span><span class="camera-offline">미연결</span></div>
-                <div class="camera-placeholder"><VideoOff :size="30"/><strong>영상 연결 대기</strong><small>카메라 연동 예정</small></div>
+              <div :id="'camera-' + r.robot" class="robot-camera" :aria-label="(robotNames[r.robot] || r.robot) + ' CCTV'">
+                <div class="camera-unassigned">
+                  <div class="camera-head"><span>CCTV</span><span class="camera-offline">미연결</span></div>
+                  <div class="camera-placeholder"><VideoOff :size="30"/><strong>영상 연결 대기</strong><small>카메라 연동 예정</small></div>
+                </div>
               </div>
               <div class="robot-footer"><span>{{r.connection_status==='SIMULATED'?'가상 장비':'연결 미검증'}}</span><span>{{r.order_id?orderNumber(r.order_id):'—'}}</span></div>
               <div v-if="mode==='MOCK'&&r.has_device_fault" class="robot-fault-action">
@@ -208,6 +213,10 @@ onBeforeUnmount(()=>{clearInterval(poll);window.removeEventListener('hashchange'
               <p v-if="r.retry_scope==='PRODUCT_UNIT'" class="muted small-text">{{r.can_retry?'검수 불일치: 해당 상품 1개를 처음부터 가상 재처리합니다.':'검수 불일치: 정지 요청으로 확인한 뒤 해당 상품을 재처리하세요.'}}</p>
             </article>
           </div>
+          <CameraMonitor :robot-ids="loading ? [] : robotIds"/>
+          <CameraMonitor :robot-ids="loading ? [] : robotIds" source="so101" model="Innomaker U20CAM"/>
+          <CameraMonitor :robot-ids="loading ? [] : robotIds" source="turtlebot3" model="Raspberry Pi"/>
+          <CameraMonitor :robot-ids="loading ? [] : robotIds" source="dobot"/>
           <section class="panel operation-panel" aria-label="공정 진단">
             <div class="overview-panel-head"><div><h2>공정 진단</h2><p class="muted small-text">진행 중 또는 정지·오류 주문의 검수 및 작업 순서</p></div></div>
             <div v-if="controlOrder" class="operation-current"><strong>{{orderNumber(controlOrder.id)}}</strong><Status :value="controlOrder.status"/><span>{{steps[controlOrder.current_step]||'작업 대기'}}</span></div>
