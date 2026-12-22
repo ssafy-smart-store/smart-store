@@ -1,14 +1,35 @@
 # Dobot Magician 자세표 [x, y, z, r] (mm, deg, Dobot 베이스 좌표)
 # !! mock용 임시값. 교육장에서 아래로 실제 값을 채운다.
-#    ros2 run store_robots dobot_teach --port /dev/ttyACM0   (magician 스택 띄우기 전에)
+#    source act/env.sh && ros2 run store_robots dobot_teach   (magician 스택 띄우기 전에, 포트는 $DOBOT_PORT)
 #    -> Dobot 팔의 잠금 해제 버튼을 누른 채 손으로 옮기고 Enter, 출력 줄 붙여넣기
 end_effector: suction   # suction | gripper
 
 poses:
-  home:         [200.0,    0.0,  50.0, 0.0]
+  home:         [150.0,    0.0, 100.0, 0.0]   # 원점 잡기 후 위치. 카메라가 상판을 볼 때 팔이 안 가림 (확인함)
   # TurtleBot3 트레이 (터틀봇이 컨베이어 앞에 도착했을 때)
   tray_pre:     [220.0,  120.0,  40.0, 0.0]
   tray:         [220.0,  120.0, -20.0, 0.0]
   # 컨베이어 벨트 위 내려놓는 위치
-  conveyor_pre: [220.0, -120.0,  40.0, 0.0]
-  conveyor:     [220.0, -120.0,  -5.0, 0.0]
+  # 2026-12-22 티칭: 석션컵 끝이 벨트 25mm 위일 때 (-29.2, -85.2, 5.9, -108.9) -> 벨트 면 z ≈ -19
+  # 놓는 높이 = 벨트(-19) + 블록 25mm = 6 -> 블록 바닥이 벨트에 거의 닿은 채로 놓음 (16에서 떨어뜨리는 느낌이라 2026-12-22 1cm 낮춤)
+  # 티칭 위치는 베이스에서 9cm라 z 20mm 이상 못 감(J3 한계) -> 같은 방향으로 13cm까지 바깥으로 이동
+  conveyor_pre: [-42.1, -123.0,  81.0, -108.9]
+  conveyor:     [-42.1, -123.0,   6.0, -108.9]
+
+# 카메라로 tray 위치 찾기 (dobot_node use_vision:=true 일 때만 사용)
+# 쓰는 자세: home(카메라 시야 밖이어야 함), conveyor_pre, conveyor. tray/tray_pre는 무시된다.
+vision:
+  calib_file: ~/.ros/store_robots/dobot_camera_calib.yaml   # ros2 run store_robots dobot_calib 결과
+  xy_correction_mm: [-1.9, -13.3]   # 캘리브레이션 결과에 더하는 고정 보정(석션컵 끝 기준). 2026-12-22 공중 확인: 카메라 쪽으로 13.5mm
+  tool_offset_mm: 59.7     # 석션컵 끝이 손목(플랜지)에서 반지름 방향으로 나온 거리. 스택이 툴 오프셋을 0으로 두므로 필요
+  # 주황 블록 HSV (OpenCV: H 0~179). /dobot/block_debug 보면서 조정
+  hsv_lo: [5, 120, 80]
+  hsv_hi: [22, 255, 255]
+  min_area: 150            # px, 이보다 작은 덩어리는 무시
+  roi: [280, 20, 640, 350] # 터틀봇 상판 주변만 검출 (픽셀). Dobot 노란 라벨, 아래 빨간 물체 제외. 카메라 옮기면 다시 확인
+  max_spread_mm: 15.0      # 프레임 5장 검출 위치가 이보다 흔들리면 실패 처리
+  approach_dz: 60.0        # 블록 윗면보다 이만큼 위에서 접근/들어올림 (들고 옮길 때 블록 바닥이 상판·컨베이어 레일에 안 걸리게)
+  press_dz: 2.0            # 윗면보다 이만큼 더 눌러 흡착 (안 붙으면 3~5로)
+  bounds:                  # 계산된 집기 좌표가 이 범위 밖이면 움직이지 않고 실패 (mm)
+    radius: [130.0, 320.0] # 베이스 축에서 수평 거리 sqrt(x^2+y^2)
+    z: [-120.0, 100.0]
