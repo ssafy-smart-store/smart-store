@@ -7,14 +7,26 @@ robot:
   id: my_follower_arm     # 캘리브레이션 파일 이름과 같아야 함
 
 act:
-  # act/train.sh 로 학습한 결과 (v2를 쓰면 경로만 바꾸면 됨)
-  policy: ~/smart-store/act/outputs/train/act_box_v1/checkpoints/last/pretrained_model
+  # 학습한 정책 (ACT든 Diffusion이든 경로만 바꾸면 됨)
+  # 2026-12-23 실물 확인: Diffusion 10만이 집기 성공 (박스는 학습 때 놓던 자리에, ArUco 마커는 옆면에)
+  # ACT v1로 되돌리려면: ~/smart-store/act/outputs/train/act_box_v1/checkpoints/last/pretrained_model, extra_args: []
+  policy: ~/smart-store/act/outputs/train/diffusion_box_kaggle/diffusion_box/checkpoints/100000/pretrained_model
   task: "pick the box and place it on the tray"   # act/env.sh 의 TASK 와 같은 문장
-  duration: 35            # 초. 녹화 에피소드(30초)보다 약간 길게
+  duration: 40            # 초. 녹화 에피소드(30초)보다 길게 (Diffusion은 추론하는 동안 잠깐씩 멈춤)
   # 카메라는 act/env.sh 의 CAMS를 그대로 읽어 쓴다 (녹화 때와 자동으로 같아짐). 직접 적으려면 cameras: "{...}"
   env_sh: ~/smart-store/act/env.sh
   camera_release_wait: 1.5   # 초. rollout 전에 웹 카메라 서비스가 SO-ARM 카메라를 놓을 시간
-  extra_args: []
+  # Diffusion 기본(DDPM 100스텝)은 이 PC에서 덩어리 하나에 2.9초라 팔이 멈칫거림 → DDIM 10스텝(0.28초)
+  extra_args: ["--policy.noise_scheduler_type=DDIM", "--policy.num_inference_steps=10"]
+  # 적재 확인 (store_robots/so101_rollout.py): front 카메라로 박스가 터틀봇 상판에 놓였는지 보고,
+  # 놓였고 팔이 대기 자세로 돌아오면 duration 전에 끝낸다. 안 보이면 pick 실패로 보고.
+  # 집기 전·후 사진: ~/.ros/store_robots/pick_checks/   (영역은 그 사진을 보고 맞춘다)
+  load_check:
+    enabled: true
+    source_roi: [214, 276, 355, 401]   # front 640x480 [x0,y0,x1,y1] 박스 놓는 자리
+    plate_roi: [460, 110, 640, 290]    # 박스를 내려놓는 터틀봇 상판
+    min_area: 300                      # 박스 하나 ≈ 800~1500 px
+    early_stop: true
 
 # --mock 으로 실행할 때 덮어쓰는 값 (하드웨어 없이 흐름 확인용)
 mock:
