@@ -152,3 +152,29 @@ def test_bad_commands():
         core.submit(cmd(9, 'robot_x', 'pick', {}))
     with pytest.raises(CommandError):
         core.submit(cmd(9, 'dobot', 'pick', {}))
+
+
+def test_dobot_force_fail_stops_above_block():
+    """force_fail_once=descend_tray 면 블록 위(tray_pre)까지만 가고 내려가지 않는다 (공중 확인용)."""
+    from store_robots.motion import StepFailed, dobot_unload_steps, run_steps
+
+    class Rec:
+        def __init__(self):
+            self.moves, self.tool = [], []
+
+        def move_to(self, *p):
+            self.moves.append(p)
+
+        def set_tool(self, on):
+            self.tool.append(on)
+
+    poses = {'home': [150, 0, 100, 0], 'conveyor_pre': [0, -120, 80, 0], 'conveyor': [0, -120, 6, 0]}
+    d = Rec()
+    steps = dobot_unload_steps(d, poses, fail_at='descend_tray', locate=lambda: (240.0, -30.0, -2.0),
+                               approach_dz=60.0, press_dz=2.0)
+    try:
+        run_steps(steps, lambda: False)
+        raise AssertionError('멈추지 않음')
+    except StepFailed:
+        pass
+    assert d.moves[-1][:3] == (240.0, -30.0, 58.0) and d.tool == []

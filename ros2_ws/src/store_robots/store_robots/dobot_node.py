@@ -10,6 +10,11 @@
 """
 import os
 
+# numpy(OpenBLAS)가 작은 행렬 연산마다 코어 전부를 깨워 바쁘게 돌린다 (평면 RANSAC이 초당 1500번 →
+# 2026-12-23 CPU 1600%, 카메라 컬러가 8fps로 떨어져 블록 검출 실패). numpy import 전에 1스레드로 고정.
+for _v in ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS', 'MKL_NUM_THREADS'):
+    os.environ.setdefault(_v, '1')
+
 import rclpy
 import yaml
 from ament_index_python.packages import get_package_share_directory

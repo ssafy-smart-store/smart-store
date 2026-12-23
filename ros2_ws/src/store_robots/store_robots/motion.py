@@ -102,12 +102,12 @@ def dobot_unload_steps(driver, poses, fail_at=None, locate=None, approach_dz=40.
             return boom
         return fn
 
-    return [
+    steps = [
         ('home', move('home')),
-    ] + ([('detect_block', fail_or('detect_block', detect))] if locate else []) + [
+    ] + ([('detect_block', detect)] if locate else []) + [
         ('approach_tray', move('tray_pre')),
         ('descend_tray', move('tray')),
-        ('grip_on', fail_or('grip_on', lambda: driver.set_tool(True))),
+        ('grip_on', lambda: driver.set_tool(True)),
         ('lift', move('tray_pre')),
         ('approach_conveyor', move('conveyor_pre')),
         ('descend_conveyor', move('conveyor')),
@@ -115,6 +115,8 @@ def dobot_unload_steps(driver, poses, fail_at=None, locate=None, approach_dz=40.
         ('retreat', move('conveyor_pre')),
         ('return_home', move('home')),
     ]
+    # 어느 단계든 force_fail_once 로 멈출 수 있다. 예: descend_tray → 블록 approach_dz 위에서 멈춤 (공중 확인)
+    return [(name, fail_or(name, fn)) for name, fn in steps]
 
 
 def _within(p, bounds):
