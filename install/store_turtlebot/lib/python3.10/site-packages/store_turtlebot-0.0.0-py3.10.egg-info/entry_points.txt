@@ -1,0 +1,2 @@
+[console_scripts]
+scan_pillar_filter = store_turtlebot.scan_pillar_filter:main

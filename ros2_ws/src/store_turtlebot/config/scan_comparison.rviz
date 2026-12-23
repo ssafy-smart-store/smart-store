@@ -1,0 +1,46 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid (10 cm)
+      Enabled: true
+      Alpha: 0.4
+      Cell Size: 0.1
+      Plane Cell Count: 20
+    - Class: rviz_default_plugins/LaserScan
+      Name: Raw scan
+      Enabled: true
+      Topic:
+        Value: /scan
+        Reliability Policy: Best Effort
+      Color Transformer: FlatColor
+      Color: 255; 163; 65
+      Style: Points
+      Size (Pixels): 6
+      Decay Time: 0
+    - Class: rviz_default_plugins/LaserScan
+      Name: Filtered scan
+      Enabled: true
+      Topic:
+        Value: /scan_filtered
+        Reliability Policy: Best Effort
+      Color Transformer: FlatColor
+      Color: 68; 224; 255
+      Style: Points
+      Size (Pixels): 3
+      Decay Time: 0
+  Global Options:
+    Fixed Frame: base_scan
+  Tools:
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/PublishPoint
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Angle: 0
+      Scale: 350
+      X: 0
+      Y: 0
