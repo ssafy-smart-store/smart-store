@@ -89,6 +89,16 @@ ROS 없이 Gateway만 확인: `cd ros2_ws/src/store_robots && GATEWAY_TOKEN=dev-
 
 ## 실행 (교육장 실물)
 
+관제 PC에서는 스크립트 하나로 띄운다. 터미널 창 하나에 서비스별 탭(백엔드·웹·Dobot 스택·SO-101 worker·우리 노드·카메라·homing)이 열린다.
+
+```bash
+scripts/control_pc.sh up        # HOMING=0: homing 생략 · ROBOTS=mock: 팔 없이 가상 동작
+scripts/control_pc.sh status    # 무엇이 떠 있는지
+scripts/control_pc.sh down      # 전부 종료
+```
+
+수동으로 띄울 때:
+
 ```bash
 # A. SO-101 worker (conda)
 conda activate lerobot && cd ros2_ws/src/store_robots && python -m store_robots.so101_worker
