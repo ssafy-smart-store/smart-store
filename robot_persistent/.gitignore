@@ -1,0 +1,8 @@
+/local/
+/lan-test-*/
+/test-results/
+/mobile.png
+
+/data/
+/*.png
+*.sqlite*
