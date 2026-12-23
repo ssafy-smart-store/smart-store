@@ -13,6 +13,7 @@ act:
   duration: 35            # 초. 녹화 에피소드(30초)보다 약간 길게
   # 카메라는 act/env.sh 의 CAMS를 그대로 읽어 쓴다 (녹화 때와 자동으로 같아짐). 직접 적으려면 cameras: "{...}"
   env_sh: ~/smart-store/act/env.sh
+  camera_release_wait: 1.5   # 초. rollout 전에 웹 카메라 서비스가 SO-ARM 카메라를 놓을 시간
   extra_args: []
 
 # --mock 으로 실행할 때 덮어쓰는 값 (하드웨어 없이 흐름 확인용)

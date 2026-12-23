@@ -1,4 +1,15 @@
-"""Share the latest local and TurtleBot camera frames over HTTP."""
+"""Share the latest local and TurtleBot camera frames over HTTP.
+
+Camera sources (backend/camera/.env.json):
+  serial / conveyor_topic   conveyor card. conveyor_topic reads a ROS image topic instead of
+                            opening the RealSense, so ROS nodes can use the same camera.
+  dobot_topic               Dobot card from a ROS topic (store_robots dobot_vision:=true
+                            publishes /dobot/camera/color/image_raw).
+  so101_device              SO-ARM USB camera. With so101_worker_url the camera is released
+                            while the worker runs a pick, because lerobot-rollout needs it.
+  turtlebot_url             Raspberry Pi MJPEG stream.
+Topic sources need ROS 2 (source /opt/ros/humble/setup.bash, system python3).
+"""
 
 import argparse
 from dataclasses import dataclass
@@ -9,13 +20,12 @@ import json
 import logging
 from pathlib import Path
 import signal
-from threading import Condition, Event, Thread
+from threading import Condition, Event, Lock, Thread
 from time import monotonic
 from urllib.request import ProxyHandler, build_opener
 
 import cv2
 import numpy as np
-import pyrealsense2 as rs
 
 
 MAX_JPEG_BYTES = 4 * 1024 * 1024
@@ -41,6 +51,7 @@ class Camera:
         self.changed = Condition()
         self.stopping = Event()
         self.latest = None
+        self.busy = False
 
     def publish(self, frame):
         with self.changed:
@@ -70,6 +81,8 @@ class RealSenseCamera(Camera):
         self.depth_enabled = depth_enabled
 
     def capture(self):
+        import pyrealsense2 as rs  # only needed when a RealSense is opened directly
+        self.rs = rs
         config = rs.config()
         if self.serial:
             config.enable_device(self.serial)
@@ -81,7 +94,7 @@ class RealSenseCamera(Camera):
             try:
                 profile = pipeline.start(config)
                 try:
-                    serial = profile.get_device().get_info(rs.camera_info.serial_number)
+                    serial = profile.get_device().get_info(self.rs.camera_info.serial_number)
                     logging.info("Streaming RealSense %s", serial)
                     self.read_frames(pipeline)
                 finally:
@@ -117,12 +130,32 @@ class RealSenseCamera(Camera):
 
 
 class UsbCamera(Camera):
-    def __init__(self, device):
+    def __init__(self, device, busy_url=None):
         super().__init__()
         self.device = device
+        self.busy_url = busy_url
+
+    def watch_worker(self):
+        """Mark the camera busy while the SO-101 worker runs a pick (lerobot-rollout opens it)."""
+        opener = build_opener(ProxyHandler({}))
+        while not self.stopping.is_set():
+            try:
+                with opener.open(self.busy_url.rstrip("/") + "/status", timeout=1) as response:
+                    busy = json.load(response).get("state") == "RUNNING"
+            except (OSError, ValueError):
+                busy = False  # no worker means no rollout
+            if busy != self.busy:
+                logging.info("SO-ARM camera %s", "released for a pick" if busy else "free again")
+                self.busy = busy
+            self.stopping.wait(0.2)
 
     def capture(self):
+        if self.busy_url:
+            Thread(target=self.watch_worker, daemon=True).start()
         while not self.stopping.is_set():
+            if self.busy:
+                self.stopping.wait(0.2)
+                continue
             video = cv2.VideoCapture()
             try:
                 if not video.open(self.device, cv2.CAP_V4L2):
@@ -137,11 +170,12 @@ class UsbCamera(Camera):
             finally:
                 self.publish(None)
                 video.release()
-            self.stopping.wait(2)
+            if not self.busy:
+                self.stopping.wait(2)
 
     def read_frames(self, video):
         last_sent = 0
-        while not self.stopping.is_set():
+        while not self.stopping.is_set() and not self.busy:
             ok, color = video.read()
             if not ok:
                 raise RuntimeError("Could not read a video frame")
@@ -155,6 +189,87 @@ class UsbCamera(Camera):
                 captured_at=datetime.now(timezone.utc).isoformat(),
                 captured_tick=now,
             ))
+
+
+class RosBridge:
+    """One rclpy node shared by every ROS topic camera."""
+
+    def __init__(self):
+        import rclpy
+        from rclpy.executors import SingleThreadedExecutor
+
+        rclpy.init()
+        self.rclpy = rclpy
+        self.node = rclpy.create_node("store_camera_relay")
+        self.executor = SingleThreadedExecutor()
+        self.executor.add_node(self.node)
+        self.thread = Thread(target=self.spin, daemon=True)
+
+    def spin(self):
+        try:
+            self.executor.spin()
+        except Exception:  # noqa: BLE001 - raised while shutting down
+            pass
+
+    def start(self):
+        self.thread.start()
+
+    def stop(self):
+        self.executor.shutdown()
+        self.node.destroy_node()
+        if self.rclpy.ok():
+            self.rclpy.shutdown()
+
+
+class RosImageCamera(Camera):
+    """Relay a sensor_msgs/Image topic, so the camera stays owned by its ROS driver."""
+
+    CHANNELS = {"rgb8": 3, "bgr8": 3, "mono8": 1}
+
+    def __init__(self, bridge, topic):
+        super().__init__()
+        self.topic = topic
+        self.last_sent = 0
+        self.encode_lock = Lock()
+        self.warned = False
+        from rclpy.qos import qos_profile_sensor_data
+        from sensor_msgs.msg import Image
+
+        bridge.node.create_subscription(Image, topic, self.on_image, qos_profile_sensor_data)
+
+    def on_image(self, msg):
+        now = monotonic()
+        if now - self.last_sent < 1 / 15 or not self.encode_lock.acquire(blocking=False):
+            return
+        try:
+            channels = self.CHANNELS.get(msg.encoding)
+            if channels is None:
+                if not self.warned:
+                    logging.warning("%s: unsupported encoding %s", self.topic, msg.encoding)
+                    self.warned = True
+                return
+            rows = np.frombuffer(msg.data, np.uint8).reshape(msg.height, msg.step)
+            image = rows[:, :msg.width * channels].reshape(msg.height, msg.width, channels)
+            if msg.encoding == "rgb8":
+                image = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
+            if self.latest is None:
+                logging.info("Receiving ROS images from %s", self.topic)
+            self.last_sent = now
+            self.publish(Frame(
+                rgb=jpeg(image),
+                distance_m=None,
+                captured_at=datetime.now(timezone.utc).isoformat(),
+                captured_tick=now,
+            ))
+        finally:
+            self.encode_lock.release()
+
+    def capture(self):
+        # Frames arrive through the ROS callback. Drop a stale frame so the card shows
+        # "disconnected" when the topic stops.
+        while not self.stopping.wait(1):
+            if self.latest is not None and monotonic() - self.latest.captured_tick > 2:
+                self.publish(None)
 
 
 class MjpegCamera(Camera):
@@ -221,6 +336,7 @@ class CameraHandler(BaseHTTPRequestHandler):
                 self.send_json(200, {
                     "enabled": camera is not None,
                     "connected": frame is not None,
+                    "busy": bool(camera and camera.busy),
                     "captured_at": frame.captured_at if frame else None,
                 })
             elif path == "/distance" and source == "realsense":
@@ -275,17 +391,39 @@ def main():
     settings_path = Path(__file__).with_name(".env.json")
     settings = json.loads(settings_path.read_text(encoding="utf-8")) if settings_path.is_file() else {}
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    bridge = None
+
+    def topic_camera(topic):
+        nonlocal bridge
+        if bridge is None:
+            bridge = RosBridge()
+        return RosImageCamera(bridge, topic)
+
     if args.dobot:
-        serial = args.serial or settings.get("dobot_serial")
-        if not serial:
-            parser.error("--dobot requires dobot_serial in .env.json or --serial")
-        cameras = {"dobot": RealSenseCamera(serial, depth_enabled=False)}
+        if topic := settings.get("dobot_topic"):
+            cameras = {"dobot": topic_camera(topic)}
+        else:
+            serial = args.serial or settings.get("dobot_serial")
+            if not serial:
+                parser.error("--dobot requires dobot_topic or dobot_serial in .env.json, or --serial")
+            cameras = {"dobot": RealSenseCamera(serial, depth_enabled=False)}
     else:
-        cameras = {"realsense": RealSenseCamera(args.serial or settings.get("serial"))}
+        cameras = {}
+        if topic := settings.get("conveyor_topic"):
+            cameras["realsense"] = topic_camera(topic)
+        elif serial := args.serial or settings.get("serial"):
+            cameras["realsense"] = RealSenseCamera(serial)
+        elif not settings.get("dobot_topic"):
+            # Old behavior: no settings opens the first RealSense found.
+            cameras["realsense"] = RealSenseCamera(None)
+        if topic := settings.get("dobot_topic"):
+            cameras["dobot"] = topic_camera(topic)
         if device := settings.get("so101_device"):
-            cameras["so101"] = UsbCamera(device)
+            cameras["so101"] = UsbCamera(device, settings.get("so101_worker_url"))
         if turtlebot_url := settings.get("turtlebot_url"):
             cameras["turtlebot3"] = MjpegCamera(turtlebot_url)
+    if bridge:
+        bridge.start()
     stopping = Event()
     with ThreadingHTTPServer(("127.0.0.1", args.port), CameraHandler) as server:
         server.cameras = cameras
@@ -305,6 +443,8 @@ def main():
                 camera.publish(None)
             for thread in capture_threads:
                 thread.join()
+            if bridge:
+                bridge.stop()
 
 
 if __name__ == "__main__":

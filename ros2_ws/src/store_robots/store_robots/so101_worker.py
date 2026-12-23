@@ -133,6 +133,9 @@ class So101Worker:
         cmd = build_rollout_cmd(self.cfg)
         self.log('rollout: ' + ' '.join(cmd))
         timeout = float(self.cfg['act'].get('duration', 20)) + 60
+        # 웹 카메라 서비스(backend/camera)가 /status의 RUNNING을 보고 카메라를 놓을 시간을 준다
+        if not self.mock and job.cancel.wait(float(self.cfg['act'].get('camera_release_wait', 1.5))):
+            raise Cancelled('act')
         job.proc = subprocess.Popen(cmd, start_new_session=True,
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         tail = []

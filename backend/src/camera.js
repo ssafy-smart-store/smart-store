@@ -22,12 +22,14 @@ export function addCameraRoutes(app, cameraUrl, position = null, source = '') {
 
   app.get(prefix + '/status', async (_req, res) => {
     const status = await readJson('/status', {
-      connected: false, captured_at: null
+      connected: false, busy: false, captured_at: null
     });
     res.set('Cache-Control', 'no-store').json({
-      enabled: Boolean(cameraUrl) && (!source || status.enabled === true),
+      // 기본 카메라는 서비스가 꺼져 있어도 '연결 끊김'으로 보이고, 서비스가 없다고 하면 숨긴다
+      enabled: Boolean(cameraUrl) && (source ? status.enabled === true : status.enabled !== false),
       position,
       connected: status.connected,
+      busy: status.busy === true,
       captured_at: status.captured_at
     });
   });

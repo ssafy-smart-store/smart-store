@@ -10,9 +10,9 @@ export LEADER_ID=my_leader_arm
 export DOBOT_PORT=/dev/serial/by-id/usb-1a86_USB_Single_Serial_565A010663-if00
 
 # 카메라 두 대가 같은 모델·같은 시리얼이라 이름으로 구분이 안 된다.
-# front는 지금 꽂힌 포트(허브, usb-0:3.4.2.4.3)에 계속 꽂아 두고 그 위치로 고정, wrist는 "front가 아닌 나머지 카메라"로 자동으로 찾는다.
+# front는 지금 꽂힌 포트(허브, usb-0:3.4.2)에 계속 꽂아 두고 그 위치로 고정, wrist는 "front가 아닌 나머지 카메라"로 자동으로 찾는다.
 # (wrist를 다른 포트로 옮겨도 그대로 동작. front 포트를 바꾸면 ls -l /dev/v4l/by-path 보고 아래 한 줄만 고친다)
-export FRONT_CAM=/dev/v4l/by-path/pci-0000:00:14.0-usb-0:3.4.2.4.3:1.0-video-index0
+export FRONT_CAM=/dev/v4l/by-path/pci-0000:00:14.0-usb-0:3.4.2:1.0-video-index0
 # RealSense(Dobot용)도 video-index0을 만들므로 Innomaker 카메라만 고른다
 export WRIST_CAM=""
 for _p in /dev/v4l/by-path/*-video-index0; do

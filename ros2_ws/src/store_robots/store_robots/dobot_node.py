@@ -36,7 +36,7 @@ class DobotNode(RobotActionServer):
     def __init__(self):
         super().__init__('dobot_node')
         self.declare_parameter('use_vision', False)
-        self.declare_parameter('camera_ns', '/camera/camera')
+        self.declare_parameter('camera_ns', '/dobot/camera')
         self.locator = None
         if self.get_parameter('use_vision').value:
             from store_robots.block_locator import BlockLocator

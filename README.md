@@ -97,7 +97,8 @@ export MAGICIAN_TOOL=suction_cup && source ~/magician_ros2_control_system_ws/ins
 ros2 launch dobot_bringup dobot_magician_control_system.launch.py
 ros2 service call /dobot_homing_service dobot_msgs/srv/ExecuteHomingProcedure   # 전원 켤 때마다
 # C. 우리 노드 (B와 같은 setup.bash 도 source)
-ros2 launch store_robots store_robots.launch.py token:=dev-token so101_driver:=worker dobot_driver:=ros
+ros2 launch store_robots store_robots.launch.py token:=dev-token so101_driver:=worker dobot_driver:=ros dobot_vision:=true
+# dobot_vision:=true 이면 Dobot용 RealSense(시리얼 242322073707)도 같이 뜬다 → 토픽 /dobot/camera/...
 ```
 
 ## 협업 규칙

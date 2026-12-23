@@ -1,7 +1,8 @@
 """RealSense 토픽을 구독해 블록의 카메라 3D 좌표를 구하고, 캘리브레이션으로 Dobot 좌표로 바꾼다.
 
 카메라는 depth를 color에 정렬해서 띄워야 한다:
-    ros2 launch realsense2_camera rs_launch.py align_depth.enable:=true \
+    ros2 launch realsense2_camera rs_launch.py serial_no:=_242322073707 \
+        camera_namespace:=dobot camera_name:=camera align_depth.enable:=true \
         rgb_camera.color_profile:=640x480x30 depth_module.depth_profile:=640x480x30
 
 검출 방식 (dobot_poses.yaml vision.detector):
@@ -28,7 +29,7 @@ class BlockNotFound(Exception):
 
 
 class BlockLocator:
-    def __init__(self, node, vcfg, camera_ns='/camera/camera'):
+    def __init__(self, node, vcfg, camera_ns='/dobot/camera'):
         import message_filters
         from cv_bridge import CvBridge
         from sensor_msgs.msg import CameraInfo, Image
