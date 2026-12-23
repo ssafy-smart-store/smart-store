@@ -18,8 +18,20 @@ def test_rollout_cmd_uses_single_policy():
     cfg['act']['cameras'] = '{ front: {type: opencv, index_or_path: /dev/x}}'   # 카메라 연결 여부와 무관하게
     cmd = build_rollout_cmd(cfg)
     assert '--strategy.type=base' in cmd and '--robot.type=so101_follower' in cmd
-    assert any(c.startswith('--policy.path=') and 'act_box_v1' in c for c in cmd)
+    assert f"--policy.path={os.path.expanduser(cfg['act']['policy'])}" in cmd
+    assert all(a in cmd for a in cfg['act']['extra_args'])   # 예: Diffusion DDIM 옵션
     assert '--task=pick the box and place it on the tray' in cmd
+    assert cmd[0] == cfg['act'].get('rollout_bin', 'lerobot-rollout')   # 적재 확인 파일을 안 주면 원래 명령
+
+
+def test_rollout_cmd_with_load_check():
+    cfg = load_config(CFG)
+    cfg['act']['cameras'] = '{ front: {type: opencv, index_or_path: /dev/x}}'
+    cmd = build_rollout_cmd(cfg, ('/tmp/r.json', '/tmp/d.jpg'))
+    assert cmd[1:3] == ['-m', 'store_robots.so101_rollout']
+    assert '--result-file=/tmp/r.json' in cmd and any(c.startswith('--load-check=') for c in cmd)
+    cfg['act']['load_check'] = {'enabled': False}
+    assert build_rollout_cmd(cfg, ('/tmp/r.json', '/tmp/d.jpg'))[0] == 'lerobot-rollout'
 
 
 def test_rollout_cameras_come_from_act_env(tmp_path):

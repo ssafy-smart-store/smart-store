@@ -24,6 +24,7 @@ import json
 import os
 import signal
 import subprocess
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -59,15 +60,32 @@ def camera_arg(a):
     return out.stdout
 
 
-def build_rollout_cmd(cfg):
+PKG_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CHECK_DIR = os.path.expanduser('~/.ros/store_robots/pick_checks')
+
+
+def load_check_cfg(cfg):
+    """act.load_check (없으면 기본값으로 켬). enabled: false 면 예전처럼 lerobot-rollout만 실행."""
+    lc = dict(cfg['act'].get('load_check') or {})
+    return lc if lc.pop('enabled', True) else None
+
+
+def build_rollout_cmd(cfg, check_files=None):
+    """check_files=(result_json, debug_jpg) 를 주면 적재 확인 래퍼(so101_rollout)로 실행한다."""
     r, a = cfg['robot'], cfg['act']
     if a.get('command_override'):               # 테스트용 가짜 명령
         return list(a['command_override'])
     policy = a.get('policy')
     if not policy:
-        raise StepFailed('ACT 정책 경로가 설정에 없습니다 (act.policy)')
-    return [
-        a.get('rollout_bin', 'lerobot-rollout'),
+        raise StepFailed('정책 경로가 설정에 없습니다 (act.policy)')
+    lc = load_check_cfg(cfg)
+    if lc is not None and check_files:
+        head = [sys.executable, '-m', 'store_robots.so101_rollout',
+                f'--load-check={json.dumps(lc)}',
+                f'--result-file={check_files[0]}', f'--debug-image={check_files[1]}']
+    else:
+        head = [a.get('rollout_bin', 'lerobot-rollout')]
+    return head + [
         '--strategy.type=base',
         '--robot.type=so101_follower',
         f'--robot.port={r["port"]}',
@@ -86,10 +104,11 @@ class Job:
         self.state, self.stage, self.message = 'RUNNING', 'start', ''
         self.cancel = threading.Event()
         self.proc = None
+        self.load_check = None
 
     def view(self):
         return {'command_id': self.command_id, 'state': self.state, 'stage': self.stage,
-                'message': self.message}
+                'message': self.message, 'load_check': self.load_check}
 
 
 class So101Worker:
@@ -130,13 +149,19 @@ class So101Worker:
         self.log(f'[{job.command_id[:8]}] {name}')
 
     def _run_act(self, job):
-        cmd = build_rollout_cmd(self.cfg)
+        check_files = None
+        if load_check_cfg(self.cfg) is not None and not self.cfg['act'].get('command_override'):
+            os.makedirs(CHECK_DIR, exist_ok=True)
+            stem = os.path.join(CHECK_DIR, time.strftime('%Y%m%d_%H%M%S') + '_' + job.command_id[:8])
+            check_files = (stem + '.json', stem + '.jpg')
+        cmd = build_rollout_cmd(self.cfg, check_files)
         self.log('rollout: ' + ' '.join(cmd))
         timeout = float(self.cfg['act'].get('duration', 20)) + 60
         # 웹 카메라 서비스(backend/camera)가 /status의 RUNNING을 보고 카메라를 놓을 시간을 준다
         if not self.mock and job.cancel.wait(float(self.cfg['act'].get('camera_release_wait', 1.5))):
             raise Cancelled('act')
-        job.proc = subprocess.Popen(cmd, start_new_session=True,
+        env = dict(os.environ, PYTHONPATH=PKG_ROOT + os.pathsep + os.environ.get('PYTHONPATH', ''))
+        job.proc = subprocess.Popen(cmd, start_new_session=True, env=env,
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         tail = []
 
@@ -156,6 +181,26 @@ class So101Worker:
             raise Cancelled('act')
         if job.proc.returncode != 0:
             raise StepFailed(f'lerobot-rollout 종료코드 {job.proc.returncode}: ' + ' | '.join(tail[-3:]))
+        if check_files:
+            self._check_loaded(job, *check_files)
+
+    def _check_loaded(self, job, result_file, debug_image):
+        """front 카메라로 본 적재 결과. 박스가 상판에 안 보이면 실패로 보고해 빈 터틀봇이 출발하지 않게 한다."""
+        try:
+            with open(result_file, encoding='utf-8') as f:
+                r = json.load(f)
+        except (OSError, ValueError):
+            raise StepFailed('적재 확인 결과가 없습니다 (front 카메라 확인)')
+        job.load_check = r
+        self.log(f'[{job.command_id[:8]}] 적재 확인 {r} (사진 {debug_image})')
+        if not r.get('loaded'):
+            if not r.get('returned_home'):
+                where = '팔이 대기 자세로 돌아오지 않은 채 끝남 (박스를 든 채일 수 있음)'
+            elif not r.get('source_cleared'):
+                where = '집기 자리에 박스가 그대로 있음'
+            else:
+                where = '박스를 집었지만 상판에 없음'
+            raise StepFailed(f'터틀봇 상판에 박스가 보이지 않습니다 ({where}). 사진: {debug_image}')
 
     def _run_teach(self, job):
         pc = self.cfg['pose_cfg']
