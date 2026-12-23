@@ -60,8 +60,11 @@ if [[ -n "$PREV" && ! -d $W/$RUN ]]; then
   [[ -f "${PREV%/$RUN/checkpoints}/$RUN.log" ]] && cp "${PREV%/$RUN/checkpoints}/$RUN.log" $W/ || true
 fi
 # 가장 큰 번호의 저장분을 찾고, last 를 그쪽 링크로 다시 만든다 (Kaggle Output 은 링크를 폴더로 바꿔 저장할 수 있음)
-LATEST=$(ls -d $W/$RUN/checkpoints/[0-9]* 2>/dev/null | sort | tail -1 || true)
+# 12시간 제한으로 저장 도중 끊긴 저장분(training_state 없음)은 건너뛴다
+LATEST=$(ls -d $W/$RUN/checkpoints/[0-9]*/training_state 2>/dev/null | sort | tail -1 || true)
+LATEST=${LATEST%/training_state}
 if [[ -n "$LATEST" ]]; then
+  for d in $W/$RUN/checkpoints/[0-9]*; do [[ "$d" > "$LATEST" ]] && { echo "끊긴 저장분 삭제: $(basename "$d")"; rm -rf "$d"; }; done
   rm -rf $W/$RUN/checkpoints/last
   ln -s "$(basename "$LATEST")" $W/$RUN/checkpoints/last
 fi
