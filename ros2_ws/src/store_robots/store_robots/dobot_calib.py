@@ -2,7 +2,8 @@
 
 준비 (각각 다른 터미널):
     MAGICIAN_TOOL=suction_cup ros2 launch dobot_bringup dobot_magician_control_system.launch.py
-    ros2 launch realsense2_camera rs_launch.py align_depth.enable:=true \
+    ros2 launch realsense2_camera rs_launch.py serial_no:=_242322073707 \
+        camera_namespace:=dobot camera_name:=camera align_depth.enable:=true \
         rgb_camera.color_profile:=640x480x30 depth_module.depth_profile:=640x480x30
     ros2 run store_robots dobot_calib
 
@@ -33,7 +34,7 @@ class CalibNode(Node):
         super().__init__('dobot_calib')
         self.declare_parameter('poses_file', '')
         self.declare_parameter('out', DEFAULT_CALIB)
-        self.declare_parameter('camera_ns', '/camera/camera')
+        self.declare_parameter('camera_ns', '/dobot/camera')
         cfg, _ = load_dobot_cfg(self.get_parameter('poses_file').value)
         self.tool_offset = float(cfg['vision'].get('tool_offset_mm', 0.0))
         self.locator = BlockLocator(self, cfg['vision'], self.get_parameter('camera_ns').value)

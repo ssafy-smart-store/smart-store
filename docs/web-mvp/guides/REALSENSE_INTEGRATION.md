@@ -148,6 +148,35 @@ cd /home/ssafy/smart-store
 python3 backend/camera/realsense_stream.py --dobot --port 8002
 ```
 
+### 관제 PC에서 로봇과 함께 쓰기 (ROS 토픽 · 작업 중 카메라 양보)
+
+카메라 한 대는 한 프로그램만 열 수 있다. 실제 로봇을 돌리는 관제 PC에서는 Dobot 비전(`realsense2_camera`)과 SO-101 ACT(`lerobot-rollout`)가 카메라를 쓰므로, 카메라 서비스가 직접 열면 로봇 작업이 실패한다. 이때는 `backend/camera/.env.json`을 아래처럼 쓴다.
+
+```json
+{
+  "dobot_topic": "/dobot/camera/color/image_raw",
+  "so101_device": "/dev/v4l/by-path/<act/env.sh의 FRONT_CAM과 같은 경로>",
+  "so101_worker_url": "http://127.0.0.1:8100",
+  "turtlebot_url": "http://192.168.110.174:8080/stream.mjpg"
+}
+```
+
+| 항목 | 동작 |
+| --- | --- |
+| `dobot_topic` | RealSense를 열지 않고 ROS 토픽을 받아 Dobot 카드에 표시한다. `store_robots.launch.py dobot_vision:=true`가 이 토픽을 낸다. |
+| `conveyor_topic` | 컨베이어 카메라도 ROS로 띄우면 `serial` 대신 이 항목에 토픽을 적는다. |
+| `so101_worker_url` | SO-101 worker가 집기 작업 중(`RUNNING`)이면 카메라를 놓고 카드에 `작업 중`을 표시한다. 작업이 끝나면 영상이 다시 나온다. |
+
+- SO-101 카메라 두 대는 시리얼이 같아서 `/dev/v4l/by-id`로 구분되지 않는다. USB 포트 위치(`/dev/v4l/by-path`)를 쓴다.
+- 토픽을 쓰면 ROS Python이 필요하다. 시스템 Python으로 실행한다.
+
+  ```bash
+  conda deactivate; source /opt/ros/humble/setup.bash
+  python3 backend/camera/realsense_stream.py
+  ```
+
+- `backend/.env`에는 두 주소를 같은 서비스로 둔다: `CAMERA_SERVICE_URL=http://127.0.0.1:8001`, `DOBOT_CAMERA_SERVICE_URL=http://127.0.0.1:8001`.
+
 ### 터틀봇 라즈베리파이 영상 연결하기
 
 라즈베리파이 접속, FFmpeg 명령, `turtlebot_url` 설정은 [터틀봇 카메라 실행 가이드](TURTLEBOT_CAMERA_GUIDE.md)를 참고한다. Smart Store 카메라 서비스가 라즈베리파이에 한 번 연결해 최신 프레임을 여러 관리자 탭에 공유하며, 연결이 끊기면 다시 접속을 시도한다.
