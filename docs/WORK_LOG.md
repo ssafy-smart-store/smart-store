@@ -287,12 +287,3 @@
 
 - 실제로 rclpy로 20초간 /cmd_vel 영속도를 발행하고 Nav2 목표 1건 취소 및 대기 종료 로그를 확인했다. 이후 7초간 속도 명령 70건 모두 0, 마지막 목표 상태 5였다. 마지막 바퀴 위치 40건의 좌우 변화 폭은 0.0154 rad, 0.0108 rad 이하였다.
 - 정지 중 오도메트리 각속도 이상치가 발생했다. 키보드 정지와 필요시 현장 구동 전원 차단은 안내했다. 현장 정지 확인 및 각속도 이상 원인 확인이 남았다.
-
-## 2026-12-24 (KST) 제출 브랜치 통합
-
-- `origin/main`의 `171fcae`를 기준으로 RoboDK 복구, 날씨 추천, 개인 옷장, 컨베이어 제출본과 TurtleBot3 주행 변경을 통합했다. 루트의 colcon 빌드·설치·로그와 백업 파일은 제출 트리에서 제외했다.
-- 기본 웹, RoboDK 통합판, Pi 서비스와 Nav2의 시작 문서를 루트 README에 연결했다. 주행 절차는 변경하지 않았다.
-- 실행 결과(Windows, Node.js 24): 기본 백엔드 `npm test`, 웹 `npm run test:unit`, `npm run build`, `npm test` 통과. Chrome에서 모의 주문 등 웹 시나리오 8건을 확인했다. 기존 설치본의 잠금 파일이 일치하는 의존성을 사용했다.
-- `robot_persistent`, `robot_weather`, `robot_closet`의 웹 빌드와 `robot_closet/conveyor_edge/build.mjs` 빌드 통과. `robot_closet`의 `check.mjs`, `check_lan.py`(루프백), `check_measurements.mjs` 통과.
-- 추적 대상 Python 파일 81개 구문 확인. ROS 2가 없는 환경에서 LaserScan 데이터 필드를 대체해 정사각형 외곽 필터의 계산만 확인했다.
-- 남은 확인: ROS 2 환경에서 패키지 빌드와 실제 메시지 시험, 현장 주행·장비 연동, 통합본의 RoboDK 전체 출고 재시험. 실물 로봇과 Pi는 구동하지 않았다.
