@@ -287,3 +287,10 @@
 
 - 실제로 rclpy로 20초간 /cmd_vel 영속도를 발행하고 Nav2 목표 1건 취소 및 대기 종료 로그를 확인했다. 이후 7초간 속도 명령 70건 모두 0, 마지막 목표 상태 5였다. 마지막 바퀴 위치 40건의 좌우 변화 폭은 0.0154 rad, 0.0108 rad 이하였다.
 - 정지 중 오도메트리 각속도 이상치가 발생했다. 키보드 정지와 필요시 현장 구동 전원 차단은 안내했다. 현장 정지 확인 및 각속도 이상 원인 확인이 남았다.
+
+## 2026-12-24 (KST) | ACT·Diffusion 학습 결과 업로드, 부품 검사용 구동 명령 안내
+
+- 실제로 `act/outputs/train`의 Kaggle 10만 스텝 결과 중 loss 그래프·CSV와 `train_config.json`만 `act/results/`로 복사하고 요약 README를 추가했다. 체크포인트와 원본 로그는 용량 때문에 계속 제외했다. 복사 전 로그·설정에서 키·토큰 문자열 검색 결과 없음. `feat/training-results` 브랜치로 push하고 PR #14를 열었다.
+- 테스트는 실행하지 않았다(코드 변경 없음). 실물 성공률 비교 CSV(`eval_compare.sh` 결과)는 남아 있지 않다.
+- 부품 검사용으로 안내만 한 명령(실행하지 않음): SO-101 `lerobot-teleoperate`(리더-팔로워), Dobot magician 스택 실행 후 homing 서비스 호출, TurtleBot3 로봇 bringup 후 `turtlebot3_teleop teleop_keyboard`.
+- 남은 확인: PR #14 merge, 현장 검사에서 세 로봇 구동 결과.
