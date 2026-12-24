@@ -1,6 +1,9 @@
 /**:
   ros__parameters:
     scan_frame: base_scan
-    # Flat list of [x1, y1, radius1, x2, y2, radius2, ...] in meters.
-    # Replace with measurements in scan_frame. Use decimal values.
+    # Physical outline as [x1, y1, x2, y2, ...] in scan_frame, in meters.
+    # Use decimal values and list the convex outline in perimeter order.
+    # 30 cm square with the lidar at its center.
+    footprint: [0.15, 0.15, -0.15, 0.15, -0.15, -0.15, 0.15, -0.15]
+    # Optional legacy circles as [x1, y1, radius1, ...] in the same frame.
     pillar_masks: []

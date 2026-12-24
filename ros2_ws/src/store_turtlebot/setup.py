@@ -10,7 +10,11 @@ setup(
         ('share/ament_index/resource_index/packages',
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
-        ('share/' + package_name + '/config', ['config/scan_filter.yaml']),
+        ('share/' + package_name + '/launch', ['launch/navigation.launch.py']),
+        ('share/' + package_name + '/config', [
+            'config/scan_filter.yaml',
+            'config/navigation_poses.yaml',
+        ]),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -25,6 +29,7 @@ setup(
     },
     entry_points={
         'console_scripts': [
+            'navigate_to_saved_pose = store_turtlebot.navigate_to_saved_pose:main',
             'scan_pillar_filter = store_turtlebot.scan_pillar_filter:main',
         ],
     },

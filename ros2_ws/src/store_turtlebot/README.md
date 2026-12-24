@@ -1,32 +1,54 @@
 # store_turtlebot — TurtleBot3 (Nav2) 운반  ·  담당: (미정)
 
-## 상판 기둥 라이다 필터
+[Nav2 자율주행 테스트](../../../docs/turtlebot/NAV2.md) · [작업 기록](../../../docs/WORK_LOG.md)
 
-`scan_pillar_filter`는 `/scan`을 받아 상판 기둥에 해당하는 반사를 제거한 뒤
-`/scan_filtered`로 발행한다. 각 빔의 각도는 `θ = angle_min + i × angle_increment`이고,
-끝점은 라이다 프레임에서 `(r × cos θ, r × sin θ)`이다. 끝점이 설정한 기둥 원 안에
-있으면 해당 거리와 같은 인덱스의 반사 강도를 `.nan`으로 바꾼다. 배열 길이, 빔 순서,
-타임스탬프는 그대로 유지된다. 기둥이 빔을 가린 방향에서는 뒤쪽 거리도 알 수 없다.
+## 로봇 외곽 라이다 필터
 
-### 기둥 위치 설정
+`scan_pillar_filter`는 `/scan`을 받아 로봇 외곽 안에 있는 빔 끝점의 거리와 반사 강도를
+`.nan`으로 바꿔 `/scan_filtered`로 발행한다. 배열 길이, 빔 순서, 타임스탬프는 그대로
+유지된다. 외곽 밖의 거리 값은 유지되며, 기둥이 가린 방향의 뒤쪽 거리는 복원할 수 없다.
 
-1. 로봇을 세운 상태에서 RViz의 **Fixed Frame**을 `base_scan`으로 설정하고,
-   **LaserScan** 표시의 토픽을 `/scan`, Reliability를 **Best Effort**로 설정한다.
-2. 라이다의 광학 중심을 원점으로 삼아 스캔 높이에서 기둥 네 개의 중심 `x, y`와 단면을
-   각각 잰다. LaserScan 좌표에서 `+x`는 0°, `+y`는 90°다.
-3. [scan_filter.yaml](config/scan_filter.yaml)의 `pillar_masks`에
-   `[x1, y1, r1, x2, y2, r2, x3, y3, r3, x4, y4, r4]` 순서로 넣는다.
-   단위는 모두 미터이며 `0`도 `0.0`처럼 소수로 적는다. 원형 기둥은 실제 반경,
-   사각 기둥은 중심에서 모서리까지의 거리를 기준으로 삼고, 측정 오차만큼만 반경을 늘린다.
-   장착물이 바뀌면 다시 측정한다.
+### 로봇 외곽 설정
 
-설정 예시로 `pillar_masks: [0.15, -0.20, 0.025]`는 `x=0.15m`, `y=-0.20m`에
-있는 기둥 하나를 반경 2.5cm로 가린다. 기본 설정은 빈 목록이라 모든 빔을 그대로 전달한다.
+1. 라이다 중심을 원점으로 삼아 기둥을 포함하는 본체·상판의 실제 외곽을 잰다.
+   `base_scan`에서 앞은 `+x`, 왼쪽은 `+y`다.
+2. [scan_filter.yaml](config/scan_filter.yaml)의 `footprint`에 볼록 다각형의 꼭짓점을
+   외곽을 따라 `[x1, y1, x2, y2, ...]` 순서로 적는다. 각 값은 미터 단위의 소수로 적고
+   첫 꼭짓점을 끝에 반복하지 않는다. 실제 외곽 치수를 사용한다.
 
-### 실행 및 확인
+현재 설정은 라이다가 중앙에 있는 30 × 30cm 정사각형이다. 각 변까지는 15cm,
+모서리까지는 약 21.2cm이며 경계 위의 점도 제외한다.
+기존 `pillar_masks`의 `[x, y, radius, ...]` 설정도 쓸 수 있다. 외곽 방식만 사용하려면
+`pillar_masks: []`로 둔다. 두 목록이 비어 있으면 원본 스캔을 그대로 전달한다.
+
+### Nav2와 함께 실행
+
+ROS 2 Humble에서 로봇의 센서와 TF가 실행 중인 상태로 `ros2_ws`에서 실행한다.
+`map`에는 주행할 공간의 지도 YAML 경로를 지정한다.
+
+```bash
+source ~/turtlebot3_ws/install/setup.bash
+colcon build --packages-select store_turtlebot
+source install/local_setup.bash
+ros2 launch store_turtlebot navigation.launch.py map:="$HOME/Toolbox_map.yaml"
+```
+
+이 명령이 필터와 Nav2를 시작하고 Humble 기본 RViz2 창을 연다.
+창 없이 실행하려면 명령 끝에 `use_rviz:=false`를 붙인다. 필터만 원본 `/scan`을 읽고 RViz2와 Nav2의 AMCL,
+로컬·글로벌 코스트맵은 `/scan_filtered`를 구독한다. 기본 주행 설정은
+`turtlebot3_navigation2/param/humble`에서 `TURTLEBOT3_MODEL`에 맞게 선택하며
+환경 변수의 기본값은 `waffle_pi`다. 별도 Nav2 설정은 `params_file:=/경로/설정.yaml`로
+지정한다. 리매핑 대상은 `/scan`이다. 필터가 종료되면 함께 실행한 Nav2도 종료된다.
+
+Toolbox 지도에서 측정한 `home`과 `destination`은
+[navigation_poses.yaml](config/navigation_poses.yaml)에 있다.
+`ros2 run store_turtlebot navigate_to_saved_pose home --dry-run`으로 목표를 확인할 수 있다.
+실제 이동은 [저장 좌표 주행 절차](../../../docs/turtlebot/NAV2.md#6-저장-좌표로-이동)를 따른다.
+
+### 필터만 실행하고 확인
 
 `ros2_ws`에서 빌드하고 필터를 실행한다. 설치된 설정 파일 대신 아래처럼 원본 설정
-파일을 넘기면, 기둥 좌표를 수정한 뒤 노드만 재시작해서 적용할 수 있다.
+파일을 넘기면, 외곽 좌표를 수정한 뒤 노드만 재시작해서 적용할 수 있다.
 
 ```bash
 colcon build --packages-select store_turtlebot
@@ -35,34 +57,12 @@ ros2 run store_turtlebot scan_pillar_filter --ros-args \
   --params-file src/store_turtlebot/config/scan_filter.yaml
 ```
 
-RViz에 `/scan_filtered`를 추가해 원본과 비교한다. 기둥 점만 사라지는지, 주변 물체를
-가까이 놓았을 때 기둥 영역 밖의 점은 남는지 확인한다. 원본 토픽 이름이 다르면
+로봇을 정지시킨 상태에서 RViz의 **Fixed Frame**을 `base_scan`으로 두고 `/scan`과
+`/scan_filtered`를 비교한다. 외곽 안의 기둥 점이 사라지는지, 가까운 주변 물체가
+외곽 밖에서 계속 보이는지 확인한다. 원본 토픽 이름이 다르면
 실행 인자로 `-r scan:=/실제_토픽`을 추가한다. 센서 프레임 이름이 다르면 설정 파일의
 `scan_frame`과 좌표의 기준을 함께 맞춘다. 활성화된 마스크와 프레임 이름이 일치하지
 않으면 필터는 경고를 남기고 원본 스캔을 전달한다.
-
-필터 결과를 주행에 쓰려면 Nav2 설정 파일에서 AMCL의 `scan_topic`과 로컬·글로벌
-코스트맵의 라이다 관측 소스 `topic`을 각각 `/scan_filtered`로 설정한다.
-AMCL의 `likelihood_field` 모델은 `.nan`을 건너뛴다. 아래는 기존 설정에서 바꿀
-키이며, 관측 레이어와 소스 이름은 실제 Nav2 설정을 따른다.
-
-```yaml
-amcl:
-  ros__parameters:
-    scan_topic: /scan_filtered
-local_costmap:
-  local_costmap:
-    ros__parameters:
-      voxel_layer:
-        scan:
-          topic: /scan_filtered
-global_costmap:
-  global_costmap:
-    ros__parameters:
-      obstacle_layer:
-        scan:
-          topic: /scan_filtered
-```
 
 ## 맡을 명령 (정본: `backend/docs/API_SPEC.md` "작업 명령 목록")
 
