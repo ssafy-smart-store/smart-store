@@ -36,9 +36,16 @@ ros2_ws/install/
 ros2_ws/log/
 
 # Python
+.venv/
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# ROS 2 outputs when colcon runs at the repository root
+/build/
+/install/
+/log/
+/.turtlebot-backup-*/
 
 # ACT 학습 결과·로그 (용량 큼 -> Hugging Face Hub 비공개 저장소로 공유)
 act/outputs/

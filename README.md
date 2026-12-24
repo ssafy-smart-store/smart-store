@@ -1,9 +1,20 @@
 # Smart Store — 이기종 로봇 협업 스토어 (SSAFY 팀 프로젝트)
 
-웹 주문 → SO-101이 앞에 놓인 박스를 ACT로 집어 TurtleBot3에 적재 → TurtleBot3 운반 →
+웹 주문 → SO-101이 박스를 집어 TurtleBot3에 적재 → TurtleBot3 운반 →
 Dobot 하역 → 컨베이어 ArUco 검수·분류 → TurtleBot3 복귀
 
-저장소를 처음 받았다면 [웹·백엔드 문서 안내](docs/web-mvp/README.md)에서 실행 순서를 확인한다.
+## 실행 환경 선택
+
+| 확인할 기능 | 시작 문서 |
+|---|---|
+| 장비 없이 고객 주문과 관리자 화면 확인 | [기본 웹·백엔드 실행](docs/web-mvp/README.md) |
+| 가상 장비 4대, RoboDK 출고, 온도옷장 연동 | [통합 시뮬레이션](robot_closet/README.md) · [시연 순서](robot_closet/DEMO.md) |
+| Raspberry Pi 카메라, ArUco 검수, 관리자 콘솔 | [컨베이어 서비스](robot_closet/conveyor_edge/README.md) · [Pi 준비](robot_closet/conveyor_pi/README.md) |
+| TurtleBot3 라이다 필터와 저장 위치 이동 | [Nav2 구성 및 시험](docs/turtlebot/NAV2.md) |
+
+기본 웹과 RoboDK 연동판은 각각 자체 서버와 화면을 사용한다. 로봇 출고 시뮬레이션은 `robot_closet`에서 시작한다. `robot_persistent`와 `robot_weather`는 각각 작업 복구와 날씨 추천을 구현한 이전 버전이다.
+
+RoboDK 전체 공정과 실물 장비는 별도로 시험했다. 한 주문으로 두 환경을 동시에 구동하는 기능은 검증하지 않았다.
 
 ## 구성
 
@@ -13,13 +24,14 @@ Dobot 하역 → 컨베이어 ArUco 검수·분류 → TurtleBot3 복귀
 | `backend/` | 주문·공정 FSM (Node + Express + SQLite). **`backend/docs/API_SPEC.md`가 Back↔로봇 계약 정본** | |
 | `ros2_ws/src/store_interfaces` | 액션 정의 (`PickItem`, `UnloadItem`) — 공통 | |
 | `ros2_ws/src/store_robots` | SO-101·Dobot 액션 서버, Back HTTP Gateway, SO-101 worker(LeRobot) | 부건 |
-| `ros2_ws/src/store_turtlebot` | TurtleBot3 Nav2 이동 (자리만 있음) | 미정 |
-| `ros2_ws/src/store_conveyor` | 컨베이어 ArUco 검수·분류 (자리만 있음) | 미정 |
+| [`ros2_ws/src/store_turtlebot`](ros2_ws/src/store_turtlebot/README.md) | TurtleBot3 라이다 필터와 Nav2 이동 | |
+| [`robot_closet/conveyor_edge`](robot_closet/conveyor_edge/README.md) | Raspberry Pi 독립 제어와 관리자 웹 | |
+| [`robot_closet`](robot_closet/README.md) | RoboDK 주문 처리, 공정 복구, 온도옷장 연동 | |
 | `act/` | ACT 녹화·학습·rollout 스크립트 (데이터·모델은 올리지 않음) | 부건 |
 | `robodk/` | RoboDK 스테이션과 시나리오 스크립트 | 부건 |
 | [`docs/web-mvp/`](docs/web-mvp/README.md) | 웹·백엔드 실행 순서, 카메라 연결, 검증 기록 | |
 
-TurtleBot3·컨베이어는 위 폴더에 패키지를 만들면 된다 (할 일은 각 폴더 README). 그 전까지는 Gateway가 일정 시간 뒤 완료로 대신 보고한다.
+컨베이어의 Pi 제어 서비스는 ROS 2 게이트웨이와 별도로 실행한다.
 
 ## 웹·Back 실행 (MOCK, ROS 없이)
 
